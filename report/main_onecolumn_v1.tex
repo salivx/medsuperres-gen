@@ -1,0 +1,466 @@
+\documentclass[11pt,a4paper]{article}
+\newcommand{\docname}{Project Report}
+\newcommand{\coverdoctype}{PROJECT REPORT}
+\input{doc_preamble}
+\usepackage{amsmath}
+\usepackage{amssymb}
+
+\begin{document}
+\input{cover}
+\setcounter{page}{1}
+
+% ======================================================================== title
+\begin{center}
+{\LARGE\bfseries MedSuperRes Gen: Does SRGAN Super-Resolution\\[2pt] Preserve What a Skin-Lesion Classifier Needs?}\par
+\vspace{10pt}
+{\large Salma Elfataoui \qquad Wiam Talbi Alami Idrissi}\par
+\vspace{3pt}
+{\small EMSI Marrakech --- AI \& Data Science Engineering --- Visual Generative AI, 2026--2027}\par
+\end{center}
+
+\vspace{4pt}
+\noindent\textbf{Abstract.}
+Low-resolution dermoscopic images lose the borders and textures that separate one type of skin
+lesion from another. We study $\times$4 super-resolution (32 $\to$ 128~px) of DermaMNIST images
+with generators of the SRResNet/SRGAN family trained from scratch, and we judge them not only by
+image metrics but by their usefulness: a ResNet-18 classifier, trained once on the real 128~px
+training images and then frozen, is applied to every reconstruction. Bicubic upsampling keeps a
+high PSNR (36.65~dB) but the classifier's macro F1 falls from 0.803 on real images to 0.413. A
+generator trained with the L1 loss alone gives almost the same result (0.452). Adding an
+adversarial loss and a frozen VGG perceptual loss lowers PSNR by about 2.7~dB yet raises macro F1
+to 0.627, and a structure-preservation loss on Sobel edges and SSIM brings it to 0.674, with the
+best LPIPS (0.069) and 83\% agreement with the predictions made on real images. Channel attention
+did not help, and on inputs degraded by blur and noise no model improved on bicubic for
+classification. Pixel fidelity and utility therefore disagree, and the remaining gap to real images
+(0.13 macro F1) shows that the reconstructions must not be used as diagnostic evidence.
+
+\vspace{4pt}
+\noindent\textbf{Keywords:} super-resolution, SRGAN, generative adversarial networks, dermoscopy,
+DermaMNIST, perception--distortion, downstream evaluation.
+
+% ======================================================================== 1
+\section{Introduction}
+
+Dermoscopic images are often stored or transmitted at reduced resolution, and at 32~px the cues
+used to tell lesions apart --- the regularity of the border, the pigment network, local texture ---
+are largely gone. Single-image super-resolution (SR) tries to restore a plausible high-resolution
+(HR) image from such an input. Generative adversarial networks (GANs) \cite{goodfellow2014} are
+attractive for this task because they produce sharp textures where regression models produce
+blur \cite{ledig2017}. That sharpness has a cost: a GAN does not recover the lost detail, it
+invents detail that is likely under its training distribution. In medical imaging this can add or
+remove structures that look real \cite{cohen2018}.
+
+Image metrics alone cannot tell whether such reconstructions are useful. PSNR and SSIM reward
+reconstructions that stay close to the average of all plausible images, which are blurry, while
+perceptual metrics reward realistic texture whether or not it is correct; the two goals cannot
+both be maximised \cite{blau2018}. We therefore ask a narrower and more practical question:
+\emph{can we reconstruct high-resolution skin-lesion images without distorting the visual cues that
+classification relies on?} We answer it by placing a frozen classifier after every reconstruction
+method and measuring how much of its real-image performance survives.
+
+Our contributions are: (i) a controlled comparison of generator variants trained under the same
+budget --- an L1-only SRResNet (A0), an SRGAN (A), SRGAN with channel attention (B) and SRGAN with a
+structure-preservation loss (C) --- together with an ablation of the perceptual loss and a second,
+harder degradation; (ii) an evaluation that combines image quality, stability of lesion features
+and utility for a fixed classifier, with seed variation and bootstrap confidence intervals; and
+(iii) a reproducible pipeline with frozen, hashed data splits.
+
+% ======================================================================== 2
+\section{Related work}
+
+\paragraph{Super-resolution with deep networks.} SRCNN \cite{dong2016} first learned the mapping from
+low- to high-resolution images with a small convolutional network trained with a pixel loss.
+SRResNet and SRGAN \cite{ledig2017} introduced a deep residual generator and showed that an
+adversarial loss combined with a VGG feature loss \cite{johnson2016,simonyan2015} yields much
+sharper images at the price of a lower PSNR. ESRGAN \cite{wang2018esrgan} refined the generator and
+the losses. RCAN \cite{zhang2018rcan} added channel attention, in the spirit of squeeze-and-excitation
+blocks \cite{hu2018}, to let the network weight its feature channels; this is the mechanism we
+test in variant B.
+
+\paragraph{Distortion versus perception.} Blau and Michaeli \cite{blau2018} proved that distortion
+(e.g.\ mean squared error) and perceptual quality are at odds: beyond a point, improving one
+degrades the other. LPIPS \cite{zhang2018lpips} measures perceptual similarity with deep features
+and agrees better with human judgement than PSNR or SSIM \cite{wang2004}.
+
+\paragraph{Generative models in medical imaging.} GAN-based super-resolution has been applied to
+medical images, for example with progressive GANs \cite{mahapatra2019}. Cohen et al.\
+\cite{cohen2018} showed that distribution-matching losses can hallucinate or remove features such
+as tumours, which is the risk our evaluation is designed to expose. For skin lesions, deep
+classifiers trained on dermoscopic images reach strong performance \cite{esteva2017}; we use such a
+classifier only as a fixed measuring instrument, never as a diagnostic tool.
+
+% ======================================================================== 3
+\section{Data and protocol}
+
+\paragraph{Dataset.} We use DermaMNIST \cite{yang2023} at 128$\times$128~px, derived from
+HAM10000 \cite{tschandl2018}: 10{,}015 RGB dermoscopic images in seven classes, with the official
+splits of 7{,}007 training, 1{,}003 validation and 2{,}005 test images. The classes are strongly
+imbalanced (Fig.~\ref{fig:dist}): melanocytic nevi are 67\% of the training set and dermatofibroma
+1.1\% (80 images). The splits were frozen before any training in files that store, for every image,
+its index, label and SHA-1 hash; regenerating the data on Kaggle reproduced the same files image for
+image. The test split was used once, after all models were trained. The data card that accompanies
+this report gives the full composition, licence (CC BY-NC 4.0) and known biases.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.66\textwidth]{figures/fig1_class_distribution.png}
+\caption{Training images per class in DermaMNIST.}
+\label{fig:dist}
+\end{figure}
+
+\paragraph{Low-resolution inputs.} The 128~px image is the target. Inputs of 32~px are computed from
+it in two ways (Fig.~\ref{fig:degr}): bicubic downsampling by 4 (main setting), and a harder setting
+in which a Gaussian blur ($\sigma = 1$~px) is applied before bicubic downsampling and Gaussian noise
+($\sigma = 5/255$, fixed seed) after it.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.58\textwidth]{figures/fig3_degradations.png}
+\caption{Training examples: HR target, the two 32~px inputs (shown enlarged without interpolation)
+and plain bicubic upsampling, the non-learned baseline.}
+\label{fig:degr}
+\end{figure}
+
+\paragraph{Evaluation classifier.} A ResNet-18 \cite{he2016} initialised with ImageNet weights is
+trained on the real 128~px training images only (30 epochs, AdamW, class-weighted cross-entropy,
+flips and 90° rotations), with the checkpoint chosen by validation macro F1. It is trained with
+three seeds and then frozen. The same three networks are applied, unchanged, to the real test
+images and to every reconstruction of them. They are never used in a training loss, so no generator
+can be optimised for the evaluator, as the course rules require. On real test images they reach a
+macro F1 of $0.803 \pm 0.011$, which is the ceiling for all methods.
+
+\paragraph{Metrics.} For image quality we report PSNR, SSIM \cite{wang2004}, LPIPS with AlexNet
+features \cite{zhang2018lpips} and a contour error, the mean absolute difference between the Sobel
+gradient magnitudes of the reconstruction and of the HR image. Stability of lesion features is
+measured in two ways: the agreement rate between the classifier's predictions on the reconstruction
+and on the real image, and the Dice coefficient between lesion masks obtained by Otsu thresholding
+\cite{otsu1979} of each. Utility is measured by macro F1 and per-class recall, reported as mean
+$\pm$ standard deviation over the three classifier seeds; because the classes are imbalanced,
+accuracy is not used. Uncertainty is given by a 95\% bootstrap confidence interval
+\cite{efron1993} over test images (1{,}000 resamples) for the macro F1 of the classifier ensemble
+(probabilities averaged over the three seeds). Following the course protocol, we do not claim a
+difference between two methods when their intervals overlap substantially. Inference cost is
+reported as generator parameters and milliseconds per image.
+
+% ======================================================================== 4
+\section{Method}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/architecture.png}
+\caption{Generator, training losses and discriminator. The channel-attention block is used in
+variants B and C only, the structure loss in variant C only, and the VGG perceptual loss in the
+``+VGG'' runs only.}
+\label{fig:arch}
+\end{figure}
+
+\paragraph{Generator.} The generator (Fig.~\ref{fig:arch}) follows SRResNet \cite{ledig2017}: a
+9$\times$9 convolution, 16 residual blocks of two 3$\times$3 convolutions with batch normalisation
+and PReLU, a global skip connection, two upsampling stages (convolution and PixelShuffle, $\times$2
+each) and a final 9$\times$9 convolution with $\tanh$. It has 1.55~M parameters and is trained from
+scratch. In variants B and C each residual block ends with a squeeze-and-excitation channel-attention
+module \cite{hu2018} (reduction 16; 1.56~M parameters in total).
+
+\paragraph{Discriminator.} An SRGAN-style discriminator: eight 3$\times$3 convolutions with batch
+normalisation and LeakyReLU (64 to 512 channels, stride 2 every second layer), global average
+pooling and two 1$\times$1 convolutions giving one real/fake logit (5.2~M parameters), trained with
+binary cross-entropy.
+
+\paragraph{Losses.} With $\hat{y}$ the reconstruction and $y$ the HR image, both in $[0,1]$, the
+generator minimises
+\begin{equation}
+\mathcal{L}_G = \|\hat{y} - y\|_1
+ + \lambda_{adv}\,\mathcal{L}_{adv}
+ + \lambda_{vgg}\,\|\phi(\hat{y}) - \phi(y)\|_2^2
+ + \lambda_{e}\,\|S(\hat{y}) - S(y)\|_1
+ + \lambda_{s}\,\bigl(1 - \mathrm{SSIM}(\hat{y}, y)\bigr),
+\end{equation}
+where $\mathcal{L}_{adv}$ is the non-saturating adversarial loss, $\phi$ the frozen relu5\_4
+features of an ImageNet VGG19 \cite{simonyan2015}, and $S$ the Sobel gradient magnitude of the
+luminance. We use $\lambda_{adv} = 10^{-3}$, $\lambda_{vgg} = 6\cdot10^{-3}$ and
+$\lambda_e = \lambda_s = 0.1$. Each variant switches terms on as listed in Table~\ref{tab:variants}.
+
+\begin{table}[H]
+\centering\small
+\caption{Evaluated variants. Every variant is trained for 40 epochs (8{,}720 generator updates),
+batch 32, Adam \cite{kingma2015} with learning rate $10^{-4}$ divided by 10 at 75\% of training,
+seed 0. GAN variants spend the first 25\% of the budget on the L1 loss alone.}
+\label{tab:variants}
+\begin{tabularx}{\textwidth}{@{}lLccccc@{}}
+\toprule
+Variant & Generator & L1 & Adv. & VGG & Structure & Attention \\
+\midrule
+A0 & SRResNet & $\checkmark$ & & & & \\
+A + VGG & SRGAN & $\checkmark$ & $\checkmark$ & $\checkmark$ & & \\
+B + VGG & SRGAN + channel attention & $\checkmark$ & $\checkmark$ & $\checkmark$ & & $\checkmark$ \\
+C & SRGAN + attention + structure loss & $\checkmark$ & $\checkmark$ & & $\checkmark$ & $\checkmark$ \\
+C + VGG & same as C & $\checkmark$ & $\checkmark$ & $\checkmark$ & $\checkmark$ & $\checkmark$ \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The VGG network is a frozen auxiliary loss network, which the course rules allow when it is
+declared and ablated; it is never part of the generator, and it is distinct from the evaluation
+classifier. The ablation of the structure loss is the comparison B\,+\,VGG $\to$ C\,+\,VGG, and the
+ablation of the perceptual loss is C $\to$ C\,+\,VGG. The configurations A0 and C\,+\,VGG are also
+trained and tested on the blur + noise inputs.
+
+\paragraph{Model selection.} We evaluate the weights of the last epoch of every generator. We did
+not select checkpoints by validation PSNR, because PSNR favours blurry outputs: for every GAN
+variant the best validation PSNR was reached early, before the adversarial loss became active, and
+then decreased (e.g.\ 35.54~dB at best against 34.15~dB at the end for A\,+\,VGG).
+
+\paragraph{Implementation.} All models are written in PyTorch and trained with mixed precision on a
+Kaggle T4 GPU. Checkpoints are saved at every epoch so that interrupted sessions can resume. Training
+took 13.0~min for A0, 32.4~min for C and 50.8 to 53.6~min for the variants with the VGG loss; the
+three classifiers took 5.6~min in total. The full run, including data preparation and evaluation,
+used 4~h~49~min of GPU time.
+
+% ======================================================================== 5
+\section{Results}
+
+\subsection{Main comparison}
+
+\begin{table}[t]
+\centering\small
+\caption{Test results on bicubic inputs (2{,}005 images). Macro F1: mean $\pm$ sd over three
+classifier seeds; the 95\% bootstrap interval is computed on the prediction of the three-classifier
+ensemble, which is why it is not centred on the seed mean. Best super-resolution result in bold.}
+\label{tab:main}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+Method & PSNR$\uparrow$ & SSIM$\uparrow$ & LPIPS$\downarrow$ & Contour$\downarrow$ & Dice$\uparrow$ & Macro F1$\uparrow$ [95\% CI] & Agree.$\uparrow$ \\
+\midrule
+Real HR & --- & --- & --- & --- & --- & 0.803 $\pm$ 0.011 [0.802, 0.853] & 100\% \\
+\midrule
+Bicubic & 36.65 & 0.893 & 0.272 & 0.0497 & 0.955 & 0.413 $\pm$ 0.036 [0.403, 0.460] & 68.6\% \\
+A0 (L1) & \textbf{36.69} & \textbf{0.898} & 0.232 & \textbf{0.0458} & \textbf{0.958} & 0.452 $\pm$ 0.041 [0.431, 0.502] & 70.3\% \\
+A + VGG & 33.96 & 0.836 & 0.091 & 0.0545 & 0.944 & 0.627 $\pm$ 0.012 [0.612, 0.688] & 80.3\% \\
+B + VGG & 34.44 & 0.846 & 0.098 & 0.0533 & 0.943 & 0.620 $\pm$ 0.009 [0.610, 0.692] & 80.9\% \\
+C & 34.91 & 0.861 & 0.076 & 0.0505 & 0.949 & 0.643 $\pm$ 0.013 [0.629, 0.709] & 82.1\% \\
+C + VGG & 34.79 & 0.857 & \textbf{0.069} & 0.0505 & 0.948 & \textbf{0.674 $\pm$ 0.011} [0.667, 0.738] & \textbf{83.0\%} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:main} and Fig.~\ref{fig:metrics} summarise the results on bicubic inputs. Reducing
+the images to 32~px and enlarging them with bicubic interpolation keeps a high PSNR but halves the
+classifier's macro F1, from 0.803 to 0.413, and only 68.6\% of its predictions agree with those it
+makes on the real images. The L1-only generator A0 is the best method on every distortion metric
+(PSNR, SSIM, contour error, Dice), but its macro F1 interval [0.431, 0.502] overlaps that of
+bicubic, so it brings no clear benefit to the classifier.
+
+All adversarial variants lose 1.8 to 2.7~dB of PSNR with respect to A0, and all of them recover much
+more of the classifier's performance. The best model, C\,+\,VGG, reaches a macro F1 of 0.674 with an
+interval [0.667, 0.738] that is disjoint from those of bicubic and A0; it also has the lowest LPIPS
+and the highest agreement with real-image predictions (83.0\%). Its interval is also disjoint from
+that of the real images, so a gap of about 0.13 macro F1 remains.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig7_metrics.png}
+\caption{Left: macro F1 of the frozen classifier (mean $\pm$ sd, three seeds); dashed line, real
+images. Right: PSNR against macro F1. The two methods with the highest PSNR are the least useful
+to the classifier.}
+\label{fig:metrics}
+\end{figure}
+
+\subsection{Ablations}
+
+\paragraph{Adversarial and perceptual losses (A0 $\to$ A\,+\,VGG).} Adding the adversarial and VGG
+losses raises macro F1 by 0.175 (0.452 $\to$ 0.627) while lowering PSNR by 2.7~dB and dividing
+LPIPS by 2.5. This is the largest single effect we observe. Because the reference SRGAN in our main
+chain includes the VGG loss, this step measures the two losses together; the separate effect of the
+VGG loss is examined on variant C below.
+
+\paragraph{Channel attention (A\,+\,VGG $\to$ B\,+\,VGG).} Attention raised PSNR by 0.5~dB but left
+macro F1 unchanged (0.627 against 0.620, overlapping intervals) and slightly worsened LPIPS. At this
+resolution and budget, re-weighting channels did not help preserve diagnostic cues.
+
+\paragraph{Structure-preservation loss (B\,+\,VGG $\to$ C\,+\,VGG).} The edge and SSIM terms improve
+every image metric at once --- PSNR $+0.35$~dB, contour error 0.0533 $\to$ 0.0505, LPIPS 0.098
+$\to$ 0.069 --- and raise macro F1 from 0.620 to 0.674. The two F1 intervals overlap only on
+[0.667, 0.692], so the gain is likely but not established at the 95\% level.
+
+\paragraph{Perceptual loss (C $\to$ C\,+\,VGG).} The VGG loss clearly improves perceptual quality:
+the LPIPS intervals ([0.074, 0.078] without it, [0.067, 0.071] with it) do not overlap. Its effect
+on macro F1 (0.643 $\to$ 0.674) lies within the overlap of the intervals and is therefore not
+conclusive.
+
+\subsection{Per-class behaviour}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.86\textwidth]{figures/fig8_per_class_recall.png}
+\caption{Per-class recall of the frozen classifier (mean of three seeds) on each version of the
+test set.}
+\label{fig:perclass}
+\end{figure}
+
+Figure~\ref{fig:perclass} shows where the loss of utility comes from. On bicubic images, recall
+collapses for dermatofibroma (0.00), benign keratosis (0.10) and basal cell carcinoma (0.28), whose
+recognition depends on texture and fine structure, while nevi (0.84) and vascular lesions (0.89),
+recognisable by their overall colour, are hardly affected. A0 does not change this pattern. The
+adversarial variants restore the texture-dependent classes: with C\,+\,VGG, dermatofibroma recall
+rises to 0.68, benign keratosis to 0.61 and basal cell carcinoma to 0.61. Actinic keratosis shows
+the opposite trend (0.75 on bicubic against 0.69 on real images): blurred images seem to be drawn
+towards this class, which inflates its recall without reflecting better recognition. The rare
+classes have only 23 (dermatofibroma) and 29 (vascular) test images, so their recalls carry large
+uncertainty.
+
+\subsection{Robustness to blur and noise}
+
+\begin{table}[H]
+\centering\small
+\caption{Test results when the 32~px inputs are degraded by blur and noise. The generators are
+trained on inputs of the same kind.}
+\label{tab:robust}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Method & PSNR$\uparrow$ & LPIPS$\downarrow$ & Macro F1$\uparrow$ [95\% CI] & Agree.$\uparrow$ \\
+\midrule
+Bicubic & 32.52 & 0.359 & 0.427 $\pm$ 0.040 [0.431, 0.501] & 67.1\% \\
+A0 (L1) & 34.50 & 0.292 & 0.387 $\pm$ 0.038 [0.379, 0.432] & 68.0\% \\
+C + VGG & 34.42 & 0.248 & 0.385 $\pm$ 0.011 [0.371, 0.428] & 67.8\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+With blurred and noisy inputs (Table~\ref{tab:robust}), both generators remove much of the noise
+and gain about 2~dB of PSNR over bicubic, but neither helps the classifier: their macro F1 is
+slightly below that of bicubic, and dermatofibroma recall stays near zero. The adversarial model no
+longer produces a gain, because the information it relied on in the bicubic setting --- faint but
+still present texture --- is destroyed by the blur. We report this as a negative result.
+
+\subsection{Cost}
+
+The generators have 1.55 to 1.56~M parameters and take 2.6 to 3.0~ms per image on a T4 GPU
+(batch 64), against 0.8~ms for bicubic interpolation. Channel attention adds 0.6\% parameters and
+about 0.2~ms per image.
+
+% ======================================================================== 6
+\section{Discussion}
+
+The results confirm the perception--distortion trade-off \cite{blau2018} in a setting where the
+outcome matters. The methods that optimise pixel fidelity --- bicubic and the L1-trained generator
+--- produce smooth images that a classifier trained on real data cannot use, and PSNR ranks them
+first. The adversarial models give up pixel accuracy and produce textures that, while not identical
+to the originals, carry enough of the statistics the classifier relies on to restore most of its
+performance. For a downstream task, PSNR alone would have pointed to the wrong model.
+
+This recovered utility should not be mistaken for recovered information. The classifier was trained
+on real images and is applied, frozen, to images from a different distribution: part of the drop on
+reconstructions is a domain shift rather than a loss of diagnostic content, and part of the gain of
+the GANs may come from making images look more like the training distribution rather than more
+correct. The 17\% of predictions that still change between C\,+\,VGG and real images, and the
+failure of every method on blurred inputs, show that the generator cannot add evidence that the
+input does not contain. The structure-preservation loss is the one component that improved fidelity
+and utility together, which suggests that constraining edges is a better direction than adding
+capacity such as attention.
+
+% ======================================================================== 7
+\section{Limitations}
+
+\paragraph{Lesion leakage.} The official DermaMNIST splits are not made per lesion: 886 test images
+share a lesion with the training set \cite{abhishek2025}. We kept the official splits as the
+project brief requires; absolute scores may be optimistic, but all methods share the same test set.
+
+\paragraph{Single generator seed.} Each generator was trained once (seed 0) because of the GPU
+budget; the seed variation reported concerns the classifier only. Differences between generator
+variants that fall within the overlap of the intervals should not be over-interpreted.
+
+\paragraph{Incomplete ablation of the reference.} Variants A and B were evaluated only with the VGG
+loss; the contribution of the adversarial loss alone is therefore known only for variant C.
+
+\paragraph{Simulated degradation and resolution.} The inputs are computed from images that are
+themselves downsampled from the HAM10000 originals; results may not transfer to real low-quality
+acquisitions.
+
+\paragraph{Memorisation.} We did not measure nearest-neighbour distances between reconstructions and
+training images. In super-resolution the output is conditioned on the test input, which limits but
+does not exclude the copying of training content.
+
+\paragraph{Hallucination and use.} Reconstructions can contain invented borders, texture or hair.
+They are research outputs and must never be presented or used as diagnostic evidence.
+
+% ======================================================================== 8
+\section{Conclusion}
+
+Reducing dermoscopic images to 32~px halves the macro F1 of a classifier trained on real images, and
+neither bicubic interpolation nor an L1-trained generator restores it, despite having the best PSNR.
+SRGAN variants trained with adversarial, perceptual and structure-preservation losses recover most
+of the loss (macro F1 0.674 against 0.413), with a lower PSNR, a better LPIPS and higher agreement
+with real-image predictions. Channel attention brought no benefit, and no method helped when the
+input was also blurred and noisy. Super-resolution for medical images should therefore be evaluated
+on the task it is meant to serve, not on PSNR alone. Future work should use lesion-level splits,
+several generator seeds and real low-resolution acquisitions, and complete the ablation of the
+adversarial loss without the perceptual term.
+
+% ======================================================================== 9
+\section{Contributions of the members}
+
+\textbf{Wiam Talbi Alami Idrissi} led the data study: analysis of DermaMNIST and of its class
+imbalance, definition and freezing of the splits, design of the two degradations, the data card and
+its figures, and the review of related work.
+
+\textbf{Salma Elfataoui} led the modelling and experiments: the repository and training pipeline,
+the implementation of the generator variants and losses, the training runs on Kaggle, and the
+evaluation scripts and result figures.
+
+Both authors designed the evaluation protocol together, analysed the results, and wrote and
+revised the article and the presentation.
+
+\paragraph{Code and AI assistance.} The generator and discriminator follow the reference
+implementation \url{https://github.com/leftthomas/SRGAN}, authorised by the project brief, and
+were rewritten and extended for this work. The writing of code and text was assisted by Claude
+(Anthropic); this assistance is declared in the repository README. Code, frozen splits,
+configurations and results: \url{https://github.com/salivx/medsuperres-gen}.
+
+% ======================================================================== refs
+\begin{thebibliography}{99}\small
+\setlength{\itemsep}{1pt}
+\bibitem{abhishek2025} K.~Abhishek, A.~Jain, G.~Hamarneh. Investigating the quality of DermaMNIST
+and Fitzpatrick17k dermatological image datasets. \emph{Scientific Data}, 2025. arXiv:2401.14497.
+\bibitem{blau2018} Y.~Blau, T.~Michaeli. The perception--distortion tradeoff. In \emph{CVPR}, 2018.
+\bibitem{cohen2018} J.~P.~Cohen, M.~Luck, S.~Honari. Distribution matching losses can hallucinate
+features in medical image translation. In \emph{MICCAI}, 2018.
+\bibitem{dong2016} C.~Dong, C.~C.~Loy, K.~He, X.~Tang. Image super-resolution using deep
+convolutional networks. \emph{IEEE TPAMI}, 38(2):295--307, 2016.
+\bibitem{efron1993} B.~Efron, R.~J.~Tibshirani. \emph{An Introduction to the Bootstrap}. Chapman
+\& Hall, 1993.
+\bibitem{esteva2017} A.~Esteva et al. Dermatologist-level classification of skin cancer with deep
+neural networks. \emph{Nature}, 542:115--118, 2017.
+\bibitem{goodfellow2014} I.~Goodfellow et al. Generative adversarial nets. In \emph{NeurIPS}, 2014.
+\bibitem{he2016} K.~He, X.~Zhang, S.~Ren, J.~Sun. Deep residual learning for image recognition. In
+\emph{CVPR}, 2016.
+\bibitem{hu2018} J.~Hu, L.~Shen, G.~Sun. Squeeze-and-excitation networks. In \emph{CVPR}, 2018.
+\bibitem{johnson2016} J.~Johnson, A.~Alahi, L.~Fei-Fei. Perceptual losses for real-time style
+transfer and super-resolution. In \emph{ECCV}, 2016.
+\bibitem{kingma2015} D.~P.~Kingma, J.~Ba. Adam: a method for stochastic optimization. In
+\emph{ICLR}, 2015.
+\bibitem{ledig2017} C.~Ledig et al. Photo-realistic single image super-resolution using a
+generative adversarial network. In \emph{CVPR}, 2017.
+\bibitem{mahapatra2019} D.~Mahapatra, B.~Bozorgtabar, R.~Garnavi. Image super-resolution using
+progressive generative adversarial networks for medical image analysis. \emph{Computerized Medical
+Imaging and Graphics}, 71:30--39, 2019.
+\bibitem{otsu1979} N.~Otsu. A threshold selection method from gray-level histograms. \emph{IEEE
+Transactions on Systems, Man, and Cybernetics}, 9(1):62--66, 1979.
+\bibitem{simonyan2015} K.~Simonyan, A.~Zisserman. Very deep convolutional networks for large-scale
+image recognition. In \emph{ICLR}, 2015.
+\bibitem{tschandl2018} P.~Tschandl, C.~Rosendahl, H.~Kittler. The HAM10000 dataset, a large
+collection of multi-source dermatoscopic images of common pigmented skin lesions. \emph{Scientific
+Data}, 5:180161, 2018.
+\bibitem{wang2018esrgan} X.~Wang et al. ESRGAN: enhanced super-resolution generative adversarial
+networks. In \emph{ECCV Workshops}, 2018.
+\bibitem{wang2004} Z.~Wang, A.~C.~Bovik, H.~R.~Sheikh, E.~P.~Simoncelli. Image quality assessment:
+from error visibility to structural similarity. \emph{IEEE TIP}, 13(4):600--612, 2004.
+\bibitem{yang2023} J.~Yang et al. MedMNIST v2 --- a large-scale lightweight benchmark for 2D and 3D
+biomedical image classification. \emph{Scientific Data}, 10:41, 2023.
+\bibitem{zhang2018lpips} R.~Zhang, P.~Isola, A.~A.~Efros, E.~Shechtman, O.~Wang. The unreasonable
+effectiveness of deep features as a perceptual metric. In \emph{CVPR}, 2018.
+\bibitem{zhang2018rcan} Y.~Zhang et al. Image super-resolution using very deep residual channel
+attention networks. In \emph{ECCV}, 2018.
+\end{thebibliography}
+
+\end{document}

@@ -1,50 +1,72 @@
 # MedSuperRes Gen
 
-Super-résolution ×4 (32 → 128 px) de lésions cutanées par SRGAN, et mesure de l'utilité des images
-super-résolues pour la classification (projet *IA générative visuelle*, Fiche 07).
+×4 super-resolution (32 → 128 px) of DermaMNIST skin-lesion images with SRGAN variants, evaluated by
+what matters downstream: a frozen ResNet-18 classifier trained on real images.
+Course project *Visual Generative AI* (brief No. 07), EMSI Marrakech, 2026–2027 —
+Salma Elfataoui & Wiam Talbi Alami Idrissi, supervised by Prof. Oumaima Ouedhiri.
 
-## Données
+| | |
+|---|---|
+| Report (IEEE format, LaTeX) | [`report/main.pdf`](report/main.pdf) · [open in Overleaf](https://www.overleaf.com/docs?snip_uri=https%3A%2F%2Fraw.githubusercontent.com%2Fsalivx%2Fmedsuperres-gen%2Fmain%2Freport%2Foverleaf%2Fmedsuperres_report.zip) |
+| Notebook (end-to-end, Kaggle GPU) | [`notebooks/MedSuperRes_pipeline.ipynb`](notebooks/MedSuperRes_pipeline.ipynb) |
+| Data card · Project sheet | [`report/data_card.pdf`](report/data_card.pdf) · [`report/project_sheet.pdf`](report/project_sheet.pdf) |
 
-- **DermaMNIST 128 px** (MedMNIST+), 7 classes, partitions officielles train / val / test.
-- Entrée basse résolution : sous-échantillonnage bicubique ×4 de l'image 128 px.
-- Seconde dégradation (robustesse) : flou gaussien → bicubique ×4 → bruit gaussien, graine fixe.
-  Paramètres exacts dans `splits/degradation.json`.
-- Les images sources ne sont pas redistribuées dans ce dépôt (`data/` est ignoré par git) ;
-  `src/prepare_data.py` les télécharge et les reconstruit à l'identique.
+## Main result (test set, 2,005 images)
 
-## Démarrage
+| Method | PSNR ↑ | LPIPS ↓ | Macro F1 ↑ (3 seeds) | Agreement with HR ↑ |
+|---|---|---|---|---|
+| Real HR (ceiling) | — | — | 0.803 ± 0.011 | 100 % |
+| Bicubic | 36.65 | 0.272 | 0.413 ± 0.036 | 68.6 % |
+| A0 (L1 only) | 36.69 | 0.232 | 0.452 ± 0.041 | 70.3 % |
+| A + VGG (SRGAN) | 33.96 | 0.091 | 0.627 ± 0.012 | 80.3 % |
+| B + VGG (+ attention) | 34.44 | 0.098 | 0.620 ± 0.009 | 80.9 % |
+| C (+ structure loss) | 34.91 | 0.076 | 0.643 ± 0.013 | 82.1 % |
+| **C + VGG** | 34.79 | **0.069** | **0.674 ± 0.011** | **83.0 %** |
+
+Pixel fidelity and usefulness disagree: the GAN variants lose ≈2 dB of PSNR but recover most of the
+classifier's performance. Full results with bootstrap intervals: `results/eval/`.
+
+## Repository structure
+
+```
+src/
+  prepare_data.py            download DermaMNIST 128, freeze splits, build 32 px inputs
+  train_classifier.py        frozen ResNet-18 evaluator (3 seeds)
+  models.py, losses.py       SRResNet/SRGAN generator, SE attention, discriminator, SSIM/Sobel/VGG losses
+  train_sr.py                train A0 / A / B / C (± VGG, bicubic or blur+noise inputs), resumable
+  evaluate.py                PSNR, SSIM, LPIPS, contour error, Dice, macro F1, bootstrap CIs
+  make_figures.py            before/after comparisons, error maps, failures, metric plots
+  make_data_card_figures.py, make_architecture_figure.py
+notebooks/MedSuperRes_pipeline.ipynb   whole pipeline, runnable on a Kaggle T4
+splits/                      frozen split lists (SHA-1 per image), class counts, degradation parameters
+results/                     metrics, per-class recall, training histories and configs of every run
+kaggle/                      exact cells run on Kaggle
+report/                      IEEE article (main.tex), data card, project sheet, Overleaf package
+```
+
+## Reproduce
+
+On Kaggle (GPU T4, Internet on): open the notebook and *Run All* (`QUICK = True` for a smoke test).
+Locally:
 
 ```bash
 pip install -r requirements.txt
 python src/prepare_data.py --out data
+python src/train_classifier.py --out runs/classifier --seeds 0 1 2
+python src/train_sr.py --variant C --vgg --out runs/sr        # repeat for each variant
+python src/evaluate.py --runs runs/sr/A0 runs/sr/C_vgg --classifier runs/classifier --out results/eval
+python src/make_figures.py --ref A --improved B C C_vgg --best C_vgg
 ```
 
-Le script produit :
+## Data
 
-| Fichier | Contenu |
-|---|---|
-| `data/processed/{train,val,test}.npz` | `hr`, `lr_bicubic`, `lr_degraded`, `labels` |
-| `splits/{train,val,test}.csv` | liste figée : index, étiquette, empreinte SHA-1 de l'image HR |
-| `splits/class_counts.csv` | effectifs par classe et par partition (fiche de données) |
-| `splits/degradation.json` | paramètres des dégradations |
+DermaMNIST 128 px (MedMNIST+, from HAM10000), CC BY-NC 4.0. Source images are not redistributed
+here (`data/` is git-ignored); `src/prepare_data.py` downloads and rebuilds them identically, which the
+SHA-1 hashes in `splits/` let you check. The test split is never used to train, tune or select a model.
 
-Les fichiers de `splits/` sont versionnés : ils prouvent que les partitions n'ont pas changé entre les
-expériences. Le test n'est jamais utilisé pour entraîner, régler ou sélectionner un modèle.
+## Reused code and AI assistance
 
-## Plan des expériences
-
-| Code | Modèle |
-|---|---|
-| A0 | SRResNet, perte L1 seule |
-| A | SRGAN de référence (pixel + adversariale) |
-| B | A + blocs d'attention résiduelle |
-| C | B + perte de préservation des structures (contours + SSIM/L1) |
-
-Évaluation applicative : un classifieur fixe (ResNet-18) entraîné sur les images HR du train, gelé,
-appliqué aux versions bicubique, A0, A, B, C et réelle du test.
-
-## Code repris et assistance IA
-
-- Code de départ autorisé : https://github.com/leftthomas/SRGAN (à citer dans les modules concernés).
-- Assistance par outil d'IA générative : Claude (Anthropic) a aidé à rédiger `src/prepare_data.py`
-  et ce README. Toute autre assistance sera déclarée ici.
+- Generator and discriminator follow the authorised starter code https://github.com/leftthomas/SRGAN,
+  rewritten and extended (attention, structure loss, evaluation).
+- Generative-AI assistance: Claude (Anthropic) assisted in writing the code, the notebook, the
+  documentation and the report.
