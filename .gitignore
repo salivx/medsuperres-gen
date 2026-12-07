@@ -16,3 +16,4 @@ report/*.out
 report/*.toc
 runs/
 wandb/
+*.ptc
