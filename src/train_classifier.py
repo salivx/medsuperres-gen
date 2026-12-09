@@ -1,6 +1,7 @@
 """Frozen evaluation classifier for MedSuperRes Gen.
 
-A ResNet-18 trained on the REAL 128 px training images only. Once trained it is frozen and applied,
+A ResNet-18 (and, as a second evaluator, a DenseNet-121) trained on the REAL HR training images only
+(one classifier per resolution). Once trained it is frozen and applied,
 unchanged, to the bicubic / A0 / A / B / C / real versions of the test set.
 
 Rules followed (project PDF, "Réseaux préentraînés autorisés"):
@@ -22,7 +23,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 from sklearn.metrics import accuracy_score, f1_score, recall_score
 from torch.utils.data import DataLoader, TensorDataset
-from torchvision.models import ResNet18_Weights, resnet18
+from torchvision import models as tvm
 
 NUM_CLASSES = 7
 MEAN = torch.tensor([0.485, 0.456, 0.406]).view(1, 3, 1, 1)
@@ -30,18 +31,49 @@ STD = torch.tensor([0.229, 0.224, 0.225]).view(1, 3, 1, 1)
 
 
 def to_tensor(x_uint8: np.ndarray) -> torch.Tensor:
-    """(N,H,W,3) uint8 -> (N,3,H,W) float in [0,1]."""
-    return torch.from_numpy(x_uint8).permute(0, 3, 1, 2).float().div_(255.0)
+    """(N,H,W,3) uint8 -> (N,3,H,W) uint8 (converted to [0,1] float per batch, saves memory at 256 px)."""
+    return torch.from_numpy(x_uint8).permute(0, 3, 1, 2).contiguous()
+
+
+def as01(x: torch.Tensor) -> torch.Tensor:
+    return x.float().div_(255.0) if x.dtype == torch.uint8 else x
 
 
 def normalize(x: torch.Tensor) -> torch.Tensor:
     return (x - MEAN.to(x.device)) / STD.to(x.device)
 
 
-def build_model(pretrained: bool = True) -> nn.Module:
-    m = resnet18(weights=ResNet18_Weights.IMAGENET1K_V1 if pretrained else None)
-    m.fc = nn.Linear(m.fc.in_features, NUM_CLASSES)
+ARCHS = ("resnet18", "densenet121", "efficientnet_b0")
+
+
+def build_model(pretrained: bool = True, arch: str = "resnet18") -> nn.Module:
+    """ImageNet-initialised evaluation classifier. A second architecture (densenet121) checks that
+    the conclusions do not depend on one particular evaluator."""
+    w = "IMAGENET1K_V1" if pretrained else None
+    if arch == "resnet18":
+        m = tvm.resnet18(weights=w)
+        m.fc = nn.Linear(m.fc.in_features, NUM_CLASSES)
+    elif arch == "densenet121":
+        m = tvm.densenet121(weights=w)
+        m.classifier = nn.Linear(m.classifier.in_features, NUM_CLASSES)
+    elif arch == "efficientnet_b0":
+        m = tvm.efficientnet_b0(weights=w)
+        m.classifier[1] = nn.Linear(m.classifier[1].in_features, NUM_CLASSES)
+    else:
+        raise ValueError(arch)
+    m.arch = arch
     return m
+
+
+def load_classifier(folder: str, seed: int, device) -> nn.Module:
+    """Rebuild a frozen classifier from its folder (arch + input size read from metrics.json)."""
+    info_path = os.path.join(folder, f"seed{seed}", "metrics.json")
+    info = json.load(open(info_path)) if os.path.exists(info_path) else {}
+    arch = info.get("config", {}).get("arch", "resnet18")
+    m = build_model(pretrained=False, arch=arch).to(device)
+    m.load_state_dict(torch.load(os.path.join(folder, f"seed{seed}", "best.pt"), map_location=device))
+    m.input_size = info.get("input_size", 128)
+    return m.eval()
 
 
 def augment(x: torch.Tensor) -> torch.Tensor:
@@ -57,14 +89,16 @@ def augment(x: torch.Tensor) -> torch.Tensor:
 
 @torch.no_grad()
 def predict(model: nn.Module, images: torch.Tensor, device, batch_size: int = 256) -> np.ndarray:
-    """Return softmax probabilities (N,7) for images in [0,1], shape (N,3,128,128).
-    This is the function every later evaluation (bicubic, A0, A, B, C) calls."""
+    """Return softmax probabilities (N,7) for images in [0,1], shape (N,3,H,H), H = the size the
+    classifier was trained at. This is the function every later evaluation calls."""
     model.eval()
+    expected = getattr(model, "input_size", None)
+    batch_size = max(16, int(batch_size * (128 / images.shape[-1]) ** 2))
     out = []
     for i in range(0, len(images), batch_size):
-        xb = images[i:i + batch_size].to(device, non_blocking=True)
-        if xb.shape[-1] != 128:
-            raise ValueError(f"classifier expects 128 px inputs, got {tuple(xb.shape)}")
+        xb = as01(images[i:i + batch_size].to(device, non_blocking=True))
+        if expected and xb.shape[-1] != expected:
+            raise ValueError(f"classifier expects {expected} px inputs, got {tuple(xb.shape)}")
         with torch.autocast(device_type=device.type, enabled=device.type == "cuda"):
             logits = model(normalize(xb))
         out.append(F.softmax(logits.float(), dim=1).cpu())
@@ -96,7 +130,8 @@ def train_one_seed(seed, tr, va, te, args, device):
     loader = DataLoader(TensorDataset(x_tr, y_tr), batch_size=args.batch_size, shuffle=True,
                         drop_last=True, generator=g, num_workers=2, pin_memory=device.type == "cuda")
 
-    model = build_model(pretrained=not args.no_pretrained).to(device)
+    model = build_model(pretrained=not args.no_pretrained, arch=args.arch).to(device)
+    model.input_size = x_tr.shape[-1]
     opt = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=1e-4)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=args.epochs * len(loader))
     scaler = torch.amp.GradScaler("cuda", enabled=device.type == "cuda")
@@ -107,7 +142,7 @@ def train_one_seed(seed, tr, va, te, args, device):
         model.train()
         running = 0.0
         for xb, yb in loader:
-            xb = augment(xb.to(device, non_blocking=True))
+            xb = augment(as01(xb.to(device, non_blocking=True)))
             yb = yb.to(device, non_blocking=True)
             with torch.autocast(device_type=device.type, enabled=device.type == "cuda"):
                 loss = F.cross_entropy(model(normalize(xb)), yb, weight=w)
@@ -129,10 +164,11 @@ def train_one_seed(seed, tr, va, te, args, device):
 
     # Test is scored ONCE, with the checkpoint chosen on validation.
     model.load_state_dict(torch.load(os.path.join(out_dir, "best.pt"), map_location=device))
-    test_probs = predict(model, te[0], device)
+    test_probs = predict(model, te[0], device)  # real HR test images: the reference ceiling
     np.save(os.path.join(out_dir, "test_probs_real_hr.npy"), test_probs)
     result = {
-        "seed": seed, "best_epoch": best_epoch, "val_macro_f1": best_f1,
+        "seed": seed, "arch": args.arch, "input_size": int(x_tr.shape[-1]),
+        "best_epoch": best_epoch, "val_macro_f1": best_f1,
         "test_real_hr": scores(te[1].numpy(), test_probs),
         "gpu_minutes": round((time.time() - t0) / 60, 1), "device": str(device),
         "config": vars(args), "history": history,
@@ -150,6 +186,7 @@ def main():
     ap.add_argument("--epochs", type=int, default=30)
     ap.add_argument("--batch-size", type=int, default=128)
     ap.add_argument("--lr", type=float, default=3e-4)
+    ap.add_argument("--arch", default="resnet18", choices=ARCHS)
     ap.add_argument("--no-pretrained", action="store_true", help="train from scratch (ablation)")
     ap.add_argument("--limit", type=int, default=0, help="debug: use only N images per split")
     args = ap.parse_args()

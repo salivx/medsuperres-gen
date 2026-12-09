@@ -1,22 +1,32 @@
-"""Evaluate super-resolution methods on the TEST split (run once, after all training is done).
+"""Evaluate super-resolution methods on the VALIDATION split (model selection, calibration) or on the
+reserved TEST split (once, after the protocol is frozen).
 
-For every method (bicubic baseline, each trained generator, and the real HR images as the
-reference ceiling) it computes:
-  image quality      PSNR, SSIM, LPIPS (AlexNet), edge error (L1 of Sobel magnitude)
-  lesion stability   Dice between Otsu lesion masks of SR and HR; classifier agreement with HR
-  application        frozen ResNet-18: macro F1 and per-class recall, mean ± std over 3 seeds
-  uncertainty        bootstrap 95% CI over test images (1000 resamples)
-  cost               generator parameters, inference ms / image
-and saves the super-resolved test images (deliverable) plus results tables.
+Per method (bicubic on each input, every generator, real HR as the ceiling):
+  image quality      PSNR, SSIM, LPIPS (AlexNet), contour error (L1 of Sobel magnitude)
+  lesion stability   Dice between Otsu lesion masks of SR and HR; agreement with the HR prediction
+  application        frozen classifiers (one folder per architecture, several seeds each):
+                     macro F1 and per-class recall
+  cost               generator parameters, ms per image
 
-Usage (Kaggle):
-    python src/evaluate.py --runs runs/sr/A0 runs/sr/A runs/sr/B runs/sr/C \
-        --classifier runs/classifier --out results/eval
-Each run folder must contain config.json and G_final.pt (written by train_sr.py).
-Degraded-input runs (lr_key = lr_degraded) are compared to bicubic on the degraded input.
+Statistics (protocol v2, reviewer remark 2): ONE estimator everywhere.
+  * The reported F1 of a method is the MEAN OVER CLASSIFIER SEEDS of the macro F1.
+  * Its 95% interval is a LESION-LEVEL (cluster) bootstrap of that same statistic: lesions are
+    resampled with replacement and all images of a drawn lesion come with it, so photos of the same
+    lesion are not treated as independent.
+  * Comparisons are PAIRED: the same lesion resample is applied to every method, and we report the
+    interval of the difference (method - bicubic on the same input, and method - A0), with the
+    share of resamples where the difference is <= 0.
+  * The seed spread (std over seeds) is reported separately: it measures classifier training
+    variability, not test-set uncertainty. The ensemble F1 is a different estimator, reported apart.
+
+Usage
+    python src/evaluate.py --data data/v2/res128 --split val  --runs runs/v2/res128/sr/* \
+        --classifiers runs/v2/res128/clf_resnet18 --out results/v2/res128/val
+    python src/evaluate.py --data data/v2/res128 --split test ...      # needs protocol_frozen.json
 """
 import argparse
 import csv
+import glob
 import json
 import os
 import time
@@ -25,14 +35,12 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 from skimage.filters import threshold_otsu
-from sklearn.metrics import f1_score, recall_score
 
 from losses import psnr, sobel_magnitude, ssim
 from models import Generator, count_params
-from train_classifier import build_model, predict
+from train_classifier import load_classifier, predict
 
 NUM_CLASSES = 7
-N_BOOT = 1000
 
 
 def to01(x_uint8: np.ndarray) -> torch.Tensor:
@@ -40,14 +48,15 @@ def to01(x_uint8: np.ndarray) -> torch.Tensor:
 
 
 def to_uint8(x01: torch.Tensor) -> np.ndarray:
-    return (x01.clamp(0, 1).mul(255).add(0.5).byte().permute(0, 2, 3, 1).cpu().numpy())
+    return x01.clamp(0, 1).mul(255).add(0.5).byte().permute(0, 2, 3, 1).cpu().numpy()
 
 
 @torch.no_grad()
 def run_generator(run_dir, lr_uint8, device, batch_size=64):
     cfg = json.load(open(os.path.join(run_dir, "config.json")))
-    G = Generator(n_blocks=cfg["n_blocks"], attention=cfg["attention"]).to(device).eval()
+    G = Generator(n_blocks=cfg["n_blocks"], channels=cfg.get("width", 64), attention=cfg["attention"]).to(device).eval()
     G.load_state_dict(torch.load(os.path.join(run_dir, "G_final.pt"), map_location=device))
+    batch_size = max(8, int(batch_size * (32 / lr_uint8.shape[1]) ** 2))
     lr = to01(lr_uint8) * 2 - 1
     outs = []
     if device.type == "cuda":  # warm-up so timing excludes CUDA initialisation
@@ -59,8 +68,7 @@ def run_generator(run_dir, lr_uint8, device, batch_size=64):
     if device.type == "cuda":
         torch.cuda.synchronize()
     ms = (time.time() - t0) * 1000 / len(lr)
-    return torch.cat(outs), {"params_G": count_params(G), "ms_per_image": round(ms, 3),
-                             "lr_key": cfg["lr_key"], "config": cfg}
+    return torch.cat(outs), {"params_G": count_params(G), "ms_per_image": round(ms, 3), "config": cfg}
 
 
 def bicubic(lr_uint8):
@@ -82,8 +90,9 @@ def dice(a: np.ndarray, b: np.ndarray) -> np.ndarray:
     return np.where(tot > 0, 2 * inter / np.maximum(tot, 1), 1.0)
 
 
-def per_image_quality(sr, hr, lpips_fn, device, batch_size=128):
+def per_image_quality(sr, hr, lpips_fn, device, batch_size=64):
     out = {"psnr": [], "ssim": [], "lpips": [], "edge_err": []}
+    batch_size = max(8, int(batch_size * (128 / hr.shape[-1]) ** 2))
     with torch.no_grad():
         for i in range(0, len(sr), batch_size):
             x, y = sr[i:i + batch_size].to(device), hr[i:i + batch_size].to(device)
@@ -95,143 +104,213 @@ def per_image_quality(sr, hr, lpips_fn, device, batch_size=128):
     return {k: torch.cat(v).numpy() for k, v in out.items() if v}
 
 
-def macro_f1(y, p):
-    return f1_score(y, p, average="macro")
+# ---------------------------------------------------------------- statistics
+
+def macro_f1(y, p, w=None):
+    """Macro F1 from a (weighted) confusion matrix. w = multiplicity of each image in a bootstrap
+    resample, so a resample never needs to copy arrays. Averaged over the classes present in y or p,
+    exactly like sklearn f1_score(average="macro")."""
+    w = np.ones(len(y)) if w is None else w
+    cm = np.bincount(y * NUM_CLASSES + p, weights=w, minlength=NUM_CLASSES ** 2).reshape(NUM_CLASSES, NUM_CLASSES)
+    tp = np.diag(cm)
+    support, predicted = cm.sum(1), cm.sum(0)
+    present = (support + predicted) > 0
+    f1 = 2 * tp / np.maximum(support + predicted, 1e-12)
+    return float(f1[present].mean())
 
 
-def bootstrap_ci(values=None, y=None, pred=None, seed=0):
-    """95% percentile CI of the mean of `values`, or of macro F1 for (y, pred)."""
+def lesion_bootstrap_weights(lesion, n_boot, seed=0):
+    """(n_boot, N) image multiplicities from resampling LESIONS with replacement."""
     rng = np.random.default_rng(seed)
-    n = len(values) if values is not None else len(y)
-    stats = []
-    for _ in range(N_BOOT):
-        idx = rng.integers(0, n, n)
-        stats.append(values[idx].mean() if values is not None else macro_f1(y[idx], pred[idx]))
-    lo, hi = np.percentile(stats, [2.5, 97.5])
-    return [float(lo), float(hi)]
+    uniq, inv = np.unique(lesion, return_inverse=True)
+    W = np.empty((n_boot, len(lesion)))
+    for b in range(n_boot):
+        counts = np.bincount(rng.integers(0, len(uniq), len(uniq)), minlength=len(uniq))
+        W[b] = counts[inv]
+    return W
 
 
-def bootstrap_ci_seed_mean_f1(y, preds, seed=0):
-    """95% CI of the reported statistic itself: the mean over classifier seeds of macro F1,
-    resampling test images (same resample applied to every seed)."""
-    rng = np.random.default_rng(seed)
-    n = len(y)
-    stats = []
-    for _ in range(N_BOOT):
-        idx = rng.integers(0, n, n)
-        stats.append(np.mean([macro_f1(y[idx], p[idx]) for p in preds]))
-    lo, hi = np.percentile(stats, [2.5, 97.5])
+def ci(samples):
+    lo, hi = np.percentile(samples, [2.5, 97.5])
     return [float(lo), float(hi)]
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--data", default="data/processed")
+    ap.add_argument("--data", default="data/v2/res128", help="folder with {split}.npz")
+    ap.add_argument("--split", default="val", choices=["val", "test"])
     ap.add_argument("--runs", nargs="*", default=[], help="train_sr.py run folders")
-    ap.add_argument("--classifier", default="runs/classifier", help="folder with seed*/best.pt")
+    ap.add_argument("--classifiers", nargs="+", default=["runs/classifier"],
+                    help="classifier folders (seed*/best.pt); the first one is the main evaluator")
     ap.add_argument("--seeds", type=int, nargs="+", default=[0, 1, 2])
+    ap.add_argument("--inputs", nargs="+", default=["lr_bicubic"],
+                    help="LR inputs evaluated with bicubic; models trained on bicubic are also fed every "
+                         "other input listed here (robustness without retraining)")
+    ap.add_argument("--ref", default="A0", help="second paired reference besides bicubic")
     ap.add_argument("--out", default="results/eval")
-    ap.add_argument("--save-images", default="outputs/sr_test", help="'' to skip saving SR images")
+    ap.add_argument("--save-images", default="", help="folder for SR images (npz), '' to skip")
     ap.add_argument("--no-lpips", action="store_true")
-    ap.add_argument("--cross-degraded", action="store_true",
-                    help="also feed blur+noise inputs to models trained on bicubic inputs")
-    ap.add_argument("--limit", type=int, default=0, help="debug: N test images")
+    ap.add_argument("--n-boot", type=int, default=1000)
+    ap.add_argument("--frozen", default="results/v2/protocol_frozen.json")
+    ap.add_argument("--force-test", action="store_true", help="debug only: skip the freeze check")
+    ap.add_argument("--limit", type=int, default=0, help="debug: N images")
     args = ap.parse_args()
+
+    if args.split == "test" and not args.force_test and not os.path.exists(args.frozen):
+        raise SystemExit(f"test split is reserved: run src/freeze_protocol.py first ({args.frozen} missing)")
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     os.makedirs(args.out, exist_ok=True)
-    d = np.load(os.path.join(args.data, "test.npz"))
+    d = np.load(os.path.join(args.data, f"{args.split}.npz"))
     sl = slice(0, args.limit or None)
     hr, y = to01(d["hr"][sl]), d["labels"][sl].astype(np.int64)
-    lr = {"lr_bicubic": d["lr_bicubic"][sl], "lr_degraded": d["lr_degraded"][sl]}
+    lesion = d["lesion"][sl] if "lesion" in d.files else np.arange(len(y))  # v1 file: one image = one group
+    lr = {k: d[k][sl] for k in d.files if k.startswith("lr_")}
 
     lpips_fn = None
     if not args.no_lpips:
         import lpips
         lpips_fn = lpips.LPIPS(net="alex", verbose=False).to(device).eval()
 
-    classifiers = []
-    for s in args.seeds:
-        m = build_model(pretrained=False).to(device)
-        m.load_state_dict(torch.load(os.path.join(args.classifier, f"seed{s}", "best.pt"), map_location=device))
-        classifiers.append(m.eval())
+    evaluators = {}
+    for folder in args.classifiers:
+        seeds = [s for s in args.seeds if os.path.exists(os.path.join(folder, f"seed{s}", "best.pt"))]
+        ms = [load_classifier(folder, s, device) for s in seeds]
+        evaluators[os.path.basename(folder.rstrip("/"))] = ms
+    main_eval = next(iter(evaluators))
 
-    # ---- methods: real HR (ceiling), bicubic on both inputs, every trained run
+    # ---- methods
     methods = [("real_HR", "-", hr, {"params_G": 0, "ms_per_image": 0.0})]
-    for key, label in (("lr_bicubic", "bicubic"), ("lr_degraded", "bicubic_degraded")):
+    for key in args.inputs:
         t0 = time.time()
         img = bicubic(lr[key])
-        methods.append((label, key, img, {"params_G": 0, "ms_per_image": round((time.time() - t0) * 1000 / len(img), 3)}))
+        methods.append(("bicubic" + ("" if key == "lr_bicubic" else "@" + key[3:]), key, img,
+                        {"params_G": 0, "ms_per_image": round((time.time() - t0) * 1000 / len(img), 3)}))
     for run in args.runs:
         cfg = json.load(open(os.path.join(run, "config.json")))
         img, info = run_generator(run, lr[cfg["lr_key"]], device)
-        methods.append((cfg["name"], cfg["lr_key"], img, info))
-        if args.cross_degraded and cfg["lr_key"] == "lr_bicubic":
-            # robustness without retraining: a model trained on bicubic inputs, fed blur + noise inputs
-            img2, info2 = run_generator(run, lr["lr_degraded"], device)
-            methods.append((cfg["name"] + "@degraded_input", "lr_degraded", img2, info2))
+        methods.append((cfg["name"], cfg["lr_key"], img, info))  # the name already says the training input
+        if cfg["lr_key"] == "lr_bicubic":
+            for key in args.inputs:
+                if key != "lr_bicubic":
+                    img2, info2 = run_generator(run, lr[key], device)
+                    methods.append((f"{cfg['name']}@{key[3:]}", key, img2, info2))
 
     hr_masks = lesion_masks(hr)
-    hr_preds = [predict(m, hr, device).argmax(1) for m in classifiers]
+    W = lesion_bootstrap_weights(lesion, args.n_boot)
+    hr_preds = {e: [predict(m, hr, device).argmax(1) for m in ms] for e, ms in evaluators.items()}
 
-    rows, per_class_rows, full = [], [], {}
+    per_method = {}
     for name, key, img, info in methods:
         q = per_image_quality(img, hr, lpips_fn, device)
         q["dice"] = dice(lesion_masks(img), hr_masks)
-        probs = [predict(m, img, device) for m in classifiers]
-        preds = [p.argmax(1) for p in probs]
-        f1s = np.array([macro_f1(y, p) for p in preds])
-        recalls = np.array([recall_score(y, p, average=None, labels=list(range(NUM_CLASSES)), zero_division=0)
-                            for p in preds])
-        agree = np.array([(p == h).mean() for p, h in zip(preds, hr_preds)])
-        ens_pred = np.mean(probs, axis=0).argmax(1)
-
-        row = {"method": name, "input": key,
-               "macro_f1_mean": f1s.mean(), "macro_f1_std": f1s.std(ddof=1) if len(f1s) > 1 else 0.0,
-               "macro_f1_ci95": bootstrap_ci_seed_mean_f1(y, preds),
-               "macro_f1_ensemble": float(macro_f1(y, ens_pred)),
-               "agreement_with_HR_mean": agree.mean(),
-               "params_G": info["params_G"], "ms_per_image": info["ms_per_image"]}
+        res = {"method": name, "input": key, "params_G": info["params_G"], "ms_per_image": info["ms_per_image"],
+               "quality": {}, "classifiers": {}, "config": info.get("config")}
         for k, v in q.items():
-            row[f"{k}_mean"] = float(v.mean())
-            row[f"{k}_ci95"] = bootstrap_ci(values=v)
-        rows.append(row)
-        per_class_rows.append({"method": name, **{f"recall_c{c}": float(recalls[:, c].mean()) for c in range(NUM_CLASSES)}})
-        full[name] = {**row, "macro_f1_ci95_ensemble": bootstrap_ci(y=y, pred=ens_pred),
-                      "per_seed_macro_f1": f1s.tolist(), "per_class_recall_mean": recalls.mean(0).tolist(),
-                      "config": info.get("config")}
-        print(f"{name:22s} PSNR {row['psnr_mean']:6.2f}  SSIM {row['ssim_mean']:.4f}  "
-              + (f"LPIPS {row['lpips_mean']:.4f}  " if "lpips_mean" in row else "")
-              + f"Dice {row['dice_mean']:.4f}  F1 {row['macro_f1_mean']:.4f}±{row['macro_f1_std']:.4f}  "
-              f"agree {row['agreement_with_HR_mean']:.4f}", flush=True)
+            boot = (W @ v) / W.sum(1)
+            res["quality"][k] = {"mean": float(v.mean()), "ci95_lesion": ci(boot), "_boot": boot, "_per_image": v}
+        for e, ms in evaluators.items():
+            probs = [predict(m, img, device) for m in ms]
+            preds = [p.argmax(1) for p in probs]
+            f1_seeds = np.array([macro_f1(y, p) for p in preds])
+            boot = np.array([np.mean([macro_f1(y, p, w) for p in preds]) for w in W])
+            ens = np.mean(probs, axis=0).argmax(1)
+            recalls = np.array([[((p == c) & (y == c)).sum() / max((y == c).sum(), 1) for c in range(NUM_CLASSES)]
+                                for p in preds])
+            res["classifiers"][e] = {
+                "macro_f1_seed_mean": float(f1_seeds.mean()),
+                "macro_f1_ci95_lesion": ci(boot),
+                "macro_f1_seed_std": float(f1_seeds.std(ddof=1)) if len(f1_seeds) > 1 else 0.0,
+                "macro_f1_per_seed": f1_seeds.tolist(),
+                "macro_f1_ensemble": macro_f1(y, ens),
+                "agreement_with_HR": float(np.mean([(p == h).mean() for p, h in zip(preds, hr_preds[e])])),
+                "per_class_recall": recalls.mean(0).tolist(),
+                "_boot": boot, "_preds": np.stack(preds), "_ens": ens}
+        per_method[name] = res
+        c = res["classifiers"][main_eval]
+        print(f"{name:26s} PSNR {q['psnr'].mean():6.2f}  SSIM {q['ssim'].mean():.4f}  "
+              + (f"LPIPS {q['lpips'].mean():.4f}  " if "lpips" in q else "")
+              + f"F1[{main_eval}] {c['macro_f1_seed_mean']:.4f} "
+              f"[{c['macro_f1_ci95_lesion'][0]:.3f}, {c['macro_f1_ci95_lesion'][1]:.3f}]  "
+              f"agree {c['agreement_with_HR']:.3f}", flush=True)
 
-        # per-image outputs, used by make_figures.py (failure cases, error maps)
         pi_dir = os.path.join(args.out, "per_image")
         os.makedirs(pi_dir, exist_ok=True)
-        np.savez_compressed(os.path.join(pi_dir, f"{name}.npz"), labels=y, preds=np.stack(preds),
-                            pred_ens=ens_pred, probs_ens=np.mean(probs, axis=0).astype(np.float32),
-                            hr_preds=np.stack(hr_preds), **{k: v.astype(np.float32) for k, v in q.items()})
-
+        np.savez_compressed(os.path.join(pi_dir, f"{name}.npz"), labels=y, lesion=lesion,
+                            **{f"preds_{e}": v["_preds"] for e, v in res["classifiers"].items()},
+                            **{f"hr_preds_{e}": np.stack(hr_preds[e]) for e in evaluators},
+                            **{k: v.astype(np.float32) for k, v in q.items()})
         if args.save_images and name != "real_HR":
             os.makedirs(args.save_images, exist_ok=True)
             np.savez_compressed(os.path.join(args.save_images, f"{name}.npz"), sr=to_uint8(img), labels=y,
-                                source="DermaMNIST 128 test split (CC BY-NC 4.0); synthetic, not for diagnosis",
+                                source="HAM10000 (CC BY-NC 4.0), simulated x4 degradation; synthetic, not for diagnosis",
                                 method=name, input=key)
 
+    # ---- paired differences (same lesion resamples for every method)
+    deltas = []
+    for name, r in per_method.items():
+        if name == "real_HR" or name.startswith("bicubic"):
+            continue
+        refs = {"bicubic": "bicubic" + ("" if r["input"] == "lr_bicubic" else "@" + r["input"][3:])}
+        ref_run = args.ref + ("" if r["input"] == "lr_bicubic" else "@" + r["input"][3:])
+        if ref_run in per_method and ref_run != name:
+            refs[args.ref] = ref_run
+        for tag, ref in refs.items():
+            if ref not in per_method or ref == name:
+                continue
+            row = {"method": name, "reference": ref}
+            for e in evaluators:
+                a, b = r["classifiers"][e], per_method[ref]["classifiers"][e]
+                diff = a["_boot"] - b["_boot"]
+                row[f"dF1_{e}"] = a["macro_f1_seed_mean"] - b["macro_f1_seed_mean"]
+                row[f"dF1_{e}_ci95"] = ci(diff)
+                row[f"dF1_{e}_p_le0"] = float((diff <= 0).mean())
+            for k in ("psnr", "ssim", "lpips"):
+                if k in r["quality"]:
+                    diff = r["quality"][k]["_boot"] - per_method[ref]["quality"][k]["_boot"]
+                    row[f"d{k}"] = r["quality"][k]["mean"] - per_method[ref]["quality"][k]["mean"]
+                    row[f"d{k}_ci95"] = ci(diff)
+            deltas.append(row)
+
+    # ---- write
+    def clean(o):
+        if isinstance(o, dict):
+            return {k: clean(v) for k, v in o.items() if not k.startswith("_")}
+        return o
+
+    meta = {"split": args.split, "data": args.data, "n_images": int(len(y)), "n_lesions": int(len(np.unique(lesion))),
+            "n_boot": args.n_boot, "bootstrap": "lesion-level cluster bootstrap, paired across methods",
+            "f1_estimator": "mean over classifier seeds of macro F1", "main_classifier": main_eval,
+            "classifier_seeds": {e: len(ms) for e, ms in evaluators.items()}}
     with open(os.path.join(args.out, "metrics.json"), "w") as f:
-        json.dump(full, f, indent=2, default=float)
-    cols = ["method", "input", "psnr_mean", "ssim_mean", "lpips_mean", "edge_err_mean", "dice_mean",
-            "macro_f1_mean", "macro_f1_std", "macro_f1_ci95", "agreement_with_HR_mean", "params_G", "ms_per_image"]
+        json.dump({"meta": meta, "methods": clean(per_method), "paired_deltas": deltas}, f, indent=2, default=float)
+
+    fmt = lambda v: f"[{v[0]:.4f}; {v[1]:.4f}]" if isinstance(v, list) else (f"{v:.4f}" if isinstance(v, float) else v)
     with open(os.path.join(args.out, "metrics.csv"), "w", newline="") as f:
         w = csv.writer(f, lineterminator="\n")
-        w.writerow(cols)
-        for r in rows:
-            w.writerow([f"{r[c]:.4f}" if isinstance(r.get(c), float)
-                        else (f"[{r[c][0]:.4f}; {r[c][1]:.4f}]" if isinstance(r.get(c), list) else r.get(c, ""))
-                        for c in cols])
+        head = ["method", "input", "psnr", "ssim", "lpips", "edge_err", "dice"]
+        for e in evaluators:
+            head += [f"f1_{e}", f"f1_{e}_ci95_lesion", f"f1_{e}_seed_std", f"agree_{e}"]
+        w.writerow(head + ["params_G", "ms_per_image"])
+        for name, r in per_method.items():
+            row = [name, r["input"]] + [fmt(r["quality"][k]["mean"]) if k in r["quality"] else ""
+                                         for k in ("psnr", "ssim", "lpips", "edge_err", "dice")]
+            for e in evaluators:
+                c = r["classifiers"][e]
+                row += [fmt(c["macro_f1_seed_mean"]), fmt(c["macro_f1_ci95_lesion"]),
+                        fmt(c["macro_f1_seed_std"]), fmt(c["agreement_with_HR"])]
+            w.writerow(row + [r["params_G"], r["ms_per_image"]])
+    with open(os.path.join(args.out, "paired_deltas.csv"), "w", newline="") as f:
+        keys = sorted({k for r in deltas for k in r}, key=lambda k: (k not in ("method", "reference"), k))
+        w = csv.DictWriter(f, fieldnames=keys, lineterminator="\n")
+        w.writeheader()
+        w.writerows([{k: fmt(v) for k, v in r.items()} for r in deltas])
     with open(os.path.join(args.out, "per_class_recall.csv"), "w", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=list(per_class_rows[0]), lineterminator="\n")
-        w.writeheader(); w.writerows(per_class_rows)
+        w = csv.writer(f, lineterminator="\n")
+        w.writerow(["method", "classifier"] + [f"recall_c{c}" for c in range(NUM_CLASSES)])
+        for name, r in per_method.items():
+            for e, c in r["classifiers"].items():
+                w.writerow([name, e] + [f"{v:.4f}" for v in c["per_class_recall"]])
     print("saved", args.out)
 
 

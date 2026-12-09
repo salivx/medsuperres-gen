@@ -11,7 +11,27 @@ Salma Elfataoui & Wiam Talbi Alami Idrissi, supervised by Prof. Oumaima Ouedhiri
 | Notebook (end-to-end, Kaggle GPU) | [`notebooks/MedSuperRes_pipeline.ipynb`](notebooks/MedSuperRes_pipeline.ipynb) |
 | Data card · Project sheet | [`report/data_card.pdf`](report/data_card.pdf) · [`report/project_sheet.pdf`](report/project_sheet.pdf) |
 
-## Main result (test set, 2,005 images)
+## Protocol v2 (reviewer remarks, Dec 2026) — in progress
+
+The v1 results below use the official DermaMNIST split, where 886 test images share a lesion with the
+training set. Protocol v2 redoes the study on the original HAM10000 images:
+
+- splits rebuilt from `lesion_id` (70/10/20, stratified by diagnosis), zero lesion overlap checked
+  before any training (`src/prepare_ham.py`, `splits/v2/leakage_check.json`);
+- central square crop (no distortion) at 128, 192 and 256 px, ×4 from 32, 48 and 64 px;
+- GPU probes before training (memory, time per update, estimated total) and a plan fixed from them
+  (`src/plan_from_probe.py`);
+- classifier and generators retrained from scratch (no v1 weights); second classifier (DenseNet-121)
+  and second generator seed;
+- loss weights calibrated one at a time (×0.5, ×2) and selected on validation only
+  (`src/select_on_val.py`); test read once, after `src/freeze_protocol.py`;
+- one F1 estimator (mean over classifier seeds) with lesion-level, paired bootstrap intervals
+  (`src/evaluate.py`); simulated blur + noise at three severities fixed in advance.
+
+How to run it: [`kaggle/v2/README.md`](kaggle/v2/README.md). Degradations are simulated, and the
+classifier is an experimental measuring instrument, not a diagnostic tool.
+
+## v1 result (official DermaMNIST split — lesion leakage, superseded by v2)
 
 | Method | PSNR ↑ | LPIPS ↓ | Macro F1 ↑ (3 seeds) | Agreement with HR ↑ |
 |---|---|---|---|---|
@@ -23,8 +43,8 @@ Salma Elfataoui & Wiam Talbi Alami Idrissi, supervised by Prof. Oumaima Ouedhiri
 | C (+ structure loss) | 34.91 | 0.076 | 0.643 ± 0.013 | 82.1 % |
 | **C + VGG** | 34.79 | **0.069** | **0.674 ± 0.011** | **83.0 %** |
 
-Pixel fidelity and usefulness disagree: the GAN variants lose ≈2 dB of PSNR but recover most of the
-classifier's performance. Full results with bootstrap intervals: `results/eval/`.
+Pixel fidelity and usefulness disagree: the GAN variants lose ≈2 dB of PSNR but raise the frozen
+classifier's macro F1 well above bicubic. Sharper outputs are not evidence of recovered real detail. Full results with bootstrap intervals: `results/eval/`.
 
 ## Repository structure
 
@@ -54,7 +74,7 @@ pip install -r requirements.txt
 python src/prepare_data.py --out data
 python src/train_classifier.py --out runs/classifier --seeds 0 1 2
 python src/train_sr.py --variant C --vgg --out runs/sr        # repeat for each variant
-python src/evaluate.py --runs runs/sr/A0 runs/sr/C_vgg --classifier runs/classifier --out results/eval
+python src/evaluate_v1.py --runs runs/sr/A0 runs/sr/C_vgg --classifier runs/classifier --out results/eval
 python src/make_figures.py --ref A --improved B C C_vgg --best C_vgg
 ```
 

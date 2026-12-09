@@ -20,7 +20,7 @@ done
 python src/train_sr.py --variant A --out runs/sr
 python src/train_sr.py --variant B --out runs/sr
 
-python src/evaluate.py --runs runs/sr/A0 runs/sr/A runs/sr/B runs/sr/C runs/sr/A_vgg runs/sr/B_vgg runs/sr/C_vgg \
+python src/evaluate_v1.py --runs runs/sr/A0 runs/sr/A runs/sr/B runs/sr/C runs/sr/A_vgg runs/sr/B_vgg runs/sr/C_vgg \
   runs/sr/A0_degraded runs/sr/C_vgg_degraded --classifier runs/classifier --out results/eval --cross-degraded
 
 python src/make_figures.py --ref A --improved B C C_vgg --best C_vgg
