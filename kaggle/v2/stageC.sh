@@ -3,6 +3,8 @@
 # Attach the output of stage B as an input.
 source kaggle/v2/common.sh
 SEL=$(sel_name); FLAGS=$(sel_flags)
+# re-derive the plan from the stage A probes with the current rule (same 128 px training crops at 192/256)
+python src/plan_from_probe.py --probes runs/v2/probe --out results/v2/probe/plan.json
 
 # --- C1. other resolutions: one frozen classifier per resolution, bicubic vs A0 vs selected model
 for H in 192 256; do

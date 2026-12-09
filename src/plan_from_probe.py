@@ -1,9 +1,13 @@
 """Turn the GPU probes into the training plan for each resolution (rule fixed before training).
 
 For every HR size, among the probes that did NOT run out of memory and stay under --mem-cap GB:
-  1. prefer whole-image training if its estimated time is <= --time-ratio x the 128 px reference;
-  2. otherwise train on 128 px HR patches (evaluation always on whole images);
-  3. inside a mode, keep the largest per-step batch (fewest accumulation steps) at effective batch 32.
+  1. 128 px trains on whole images (a 128 px patch IS the whole image);
+  2. 192 and 256 px train on 128 px HR patches whenever such a probe fits, so that every resolution
+     sees training crops of the same size and the same pixels per update: only the content scale
+     changes, which keeps the resolution comparison fair. Evaluation always uses whole images;
+  3. without a fitting patch probe, whole images are used if their time is <= --time-ratio x the
+     128 px reference;
+  4. inside a mode, keep the largest per-step batch (fewest accumulation steps) at effective batch 32.
 If nothing fits, the plan says so: reduce the width (--width) and probe again.
 
 Usage
@@ -42,8 +46,11 @@ def main():
         cand = [p for p in ok if p["hr_size"] == H]
         full = [p for p in cand if p["train_patch_hr"] == H]
         patch = [p for p in cand if p["train_patch_hr"] < H]
-        pick_from = full if full and (ref_min is None or min(p["estimated_total_min"] for p in full)
-                                      <= args.time_ratio * ref_min) else (patch or full)
+        if H == 128 or not patch:
+            pick_from = full if full and (H == 128 or ref_min is None or min(p["estimated_total_min"] for p in full)
+                                          <= args.time_ratio * ref_min) else full
+        else:
+            pick_from = [p for p in patch if p["train_patch_hr"] == 128] or patch
         if not pick_from:
             plan["resolutions"][H] = {"status": "nothing fits: reduce --width and probe again"}
             continue
@@ -52,7 +59,7 @@ def main():
                                   "batch": best["batch"], "accum": best["accum"], "width": best["width"],
                                   "estimated_min_C_vgg": best["estimated_total_min"],
                                   "peak_gpu_mem_gb": best["peak_gpu_mem_gb"], "probe": best["name"]}
-    os.makedirs(os.path.dirname(args.out), exist_ok=True)
+    os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
     with open(args.out, "w") as f:
         json.dump({"plan": plan, "probes": rows}, f, indent=2)
     print(json.dumps(plan["resolutions"], indent=2))
