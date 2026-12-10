@@ -361,7 +361,9 @@ def main():
     summary = {}
 
     for H in Ms:
-        test = np.load(os.path.join(args.data, f"res{H}", "test.npz"))
+        n = len(np.load(os.path.join(args.results, f"res{H}", "test", "per_image", "real_HR.npz"))["labels"])
+        raw = np.load(os.path.join(args.data, f"res{H}", "test.npz"))
+        test = {k: raw[k][:n] for k in raw.files}
         shown = [m for m in ["bicubic", "A0", "A_vgg", sel] if os.path.exists(os.path.join(args.sr, f"res{H}", "sr_test", f"{m}.npz"))]
         sr = {m: np.load(os.path.join(args.sr, f"res{H}", "sr_test", f"{m}.npz"))["sr"] for m in shown}
         pi = lambda m: np.load(os.path.join(args.results, f"res{H}", "test", "per_image", f"{m}.npz"))

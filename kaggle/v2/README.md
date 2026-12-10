@@ -1,5 +1,12 @@
 # Protocol v2 on Kaggle (reviewer remarks, Dec 2026)
 
+**One-run mode (default):** `stageA.sh` now runs the whole protocol in a single Kaggle session with
+accelerator **GPU T4 x2**: `src/run_pipeline.py` keeps both GPUs busy (two jobs at a time), starts
+optional jobs only if they can finish within the 12 h limit, and always ends with the protocol
+freeze, the single test read and the figures (~9-10 h). Loss-weight calibration is screened at half
+budget (20 epochs, C+VGG at 20 epochs as reference); the selected configuration is trained at the
+full budget. The three-stage scripts below remain available (`stageA_sequential.sh`, B, C).
+
 Three background runs ("Save Version → Save & Run All"), GPU T4, Internet on.
 Each stage restores the previous stage's outputs, skips finished runs and resumes interrupted ones,
 so a stage that hits the 12 h limit is simply run again with its own output attached.

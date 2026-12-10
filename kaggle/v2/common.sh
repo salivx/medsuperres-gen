@@ -27,7 +27,7 @@ if [ -d prev_splits ]; then  # the split must be byte-identical to the one used 
 fi
 
 # 3) helpers (the *_EXTRA variables are only for a quick dry run, e.g. SR_EXTRA="--epochs 1 --limit 64")
-SR_EXTRA=${SR_EXTRA:-}; CLF_EXTRA=${CLF_EXTRA:-}; EVAL_EXTRA=${EVAL_EXTRA:-}
+export SR_EXTRA=${SR_EXTRA:-} CLF_EXTRA=${CLF_EXTRA:-} EVAL_EXTRA=${EVAL_EXTRA:-}
 plan_args() {  # training flags for HR size $1, read from the probe plan (stage A)
   python - "$1" <<'PY'
 import json, sys
