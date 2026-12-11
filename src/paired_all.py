@@ -46,9 +46,14 @@ def main():
     ap.add_argument("--root", default="/kaggle/input")
     ap.add_argument("--out", default="results/v2/paired_all.csv")
     args = ap.parse_args()
-    hits = glob.glob(os.path.join(args.root, "**", "v2", "res128", "test", "per_image"), recursive=True)
-    if not hits:
+    hits = [r for r, _, _ in os.walk(args.root, followlinks=True)
+            if r.replace("\\", "/").endswith("res128/test/per_image")]
+    if not hits:  # show what is mounted, to locate the attached output
+        for r, ds, fs in os.walk(args.root, followlinks=True):
+            if r.count(os.sep) - args.root.count(os.sep) <= 4:
+                print(r, len(fs), "files")
         raise SystemExit("per_image folder of res128/test not found under " + args.root)
+    print("using", hits[0])
     d = hits[0]
     load = lambda m: np.load(os.path.join(d, f"{m}.npz"))
     ref = load("real_HR")
