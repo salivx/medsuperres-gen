@@ -72,9 +72,6 @@
 \newcommand{\chapintro}{\section*{Introduction}\addcontentsline{toc}{section}{Introduction}}
 \newcommand{\chapconclusion}{\section*{Conclusion}\addcontentsline{toc}{section}{Conclusion}}
 
-% qualitative before/after super-resolution figures appear when their files are present
-\newif\ifqualitative
-\IfFileExists{figures/fig4_comparison_zoom.png}{\qualitativetrue}{\qualitativefalse}
 
 \begin{document}
 
@@ -86,69 +83,75 @@
 \setcounter{page}{2}
 
 \unnumberedchapter{Abstract}
-This report presents a course project in Visual Generative AI on the $\times$4 super-resolution
-of dermoscopic skin-lesion images, from 32$\times$32 to 128$\times$128 pixels, on the DermaMNIST
-dataset. Its aim is not only to produce sharper images but to measure whether the generated images
-remain \emph{useful}: whether a classifier trained on real images still recognises the lesion.
+This report presents a course project in Visual Generative AI on the $\times$4 super-resolution of
+dermoscopic skin-lesion images from HAM10000. Its aim is not only to produce sharper images but to
+measure whether the generated images remain \emph{useful}: whether classifiers trained on real images
+still recognise the lesion.
 
-We trained, under the same budget and from scratch, four generators of the SRResNet/SRGAN family: an
-$L_1$-only SRResNet (A0), a reference SRGAN (A), an SRGAN with channel attention (B) and an SRGAN with a
-structure-preservation loss on Sobel gradients and SSIM (C), with an ablation of the VGG perceptual
-loss and a second, harder degradation (blur and noise). Every reconstruction was evaluated with image
-metrics (PSNR, SSIM, LPIPS, contour error), lesion stability (Dice, agreement of predictions) and the
-macro F1 of a frozen ResNet-18, with three seeds and bootstrap confidence intervals.
+Following the reviewer's remarks on a first version, the whole study was redone from scratch under a
+corrected protocol. The partitions are rebuilt from the HAM10000 lesion identifiers, so that no
+lesion appears in two splits (the official DermaMNIST split shared 886 test images with training
+lesions). All models are retrained; the loss weights are calibrated one factor at a time and chosen on
+the validation split only; the test split is read once, after the protocol was frozen. Bicubic
+interpolation, an $L_1$ SRResNet (A0), an SRGAN without (A) and with (A+VGG) perceptual loss, and an
+SRGAN with channel attention and a Sobel/SSIM structure loss (C+VGG) are compared at three
+resolutions (32$\to$128, 48$\to$192 and 64$\to$256~px), on simulated blur and noise of three
+pre-defined severities, with two frozen classifiers (ResNet-18 and DenseNet-121, three seeds each),
+and with lesion-level paired bootstrap intervals.
 
-Bicubic interpolation keeps a high PSNR (36.65~dB) but reduces macro F1 from 0.803 on real images to
-0.413, and the $L_1$ generator barely improves on it (0.452). The adversarial variants lose about
-2~dB of PSNR yet recover most of the classifier's performance: the best model, C\,+\,VGG, reaches a
-macro F1 of 0.674 with the best LPIPS (0.069) and 83\% agreement with predictions on real images.
-Channel attention brought no gain, and no model helped on blurred and noisy inputs. Pixel fidelity
-and task utility therefore diverge, and the remaining gap to real images confirms that the
-reconstructions must not be used as diagnostic evidence.
+At 128~px the classifier reaches a macro F1 of 0.660 on real images and 0.359 on bicubic images. The
+$L_1$ generator adds only $+0.029$ [0.014, 0.044], whereas the adversarial generators add between
+$+0.14$ and $+0.18$; the best model, C+VGG, reaches 0.535 [0.485, 0.580] with the best LPIPS (0.089)
+and 81\% agreement with predictions on real images, while losing 1.7~dB of PSNR. The gain holds for
+both classifiers and grows with resolution (+0.34 at 256~px). It disappears, and even reverses, on
+severely degraded inputs. Pixel fidelity and task utility therefore diverge, and the reconstructions
+must not be used as diagnostic evidence.
 
-\vspace{6pt}\noindent\textbf{Keywords:} super-resolution, GAN, SRGAN, dermoscopy, DermaMNIST,
-perception--distortion trade-off, task-based evaluation.
+\vspace{6pt}\noindent\textbf{Keywords:} super-resolution, GAN, SRGAN, dermoscopy, HAM10000,
+lesion-level split, perception--distortion trade-off, task-based evaluation.
 
 \unnumberedchapter{Résumé}
 Ce rapport présente un projet du module d'IA générative visuelle portant sur la super-résolution
-$\times$4 d'images dermatoscopiques de lésions cutanées, de 32$\times$32 à 128$\times$128 pixels, sur
-le jeu de données DermaMNIST. L'objectif n'est pas seulement d'obtenir des images plus nettes, mais de
-mesurer si elles restent \emph{utiles}, c'est-à-dire si un classifieur entraîné sur des images réelles
-reconnaît toujours la lésion.
+$\times$4 d'images dermatoscopiques de lésions cutanées issues de HAM10000. L'objectif n'est pas
+seulement d'obtenir des images plus nettes, mais de mesurer si elles restent \emph{utiles}, c'est-à-dire
+si des classifieurs entraînés sur des images réelles reconnaissent toujours la lésion.
 
-Nous avons entraîné depuis zéro, avec le même budget, quatre générateurs de la famille SRResNet/SRGAN :
-un SRResNet à perte $L_1$ seule (A0), un SRGAN de référence (A), un SRGAN avec attention par canal (B)
-et un SRGAN avec une perte de préservation des structures (contours de Sobel et SSIM) (C), avec une
-ablation de la perte perceptuelle VGG et une seconde dégradation plus difficile (flou et bruit). Chaque
-reconstruction a été évaluée par des métriques d'image (PSNR, SSIM, LPIPS, erreur de contours), par la
-stabilité de la lésion (Dice, accord des prédictions) et par le F1 macro d'un ResNet-18 gelé, avec trois
-graines et des intervalles de confiance par bootstrap.
+À la suite des remarques formulées sur une première version, toute l'étude a été refaite depuis zéro
+avec un protocole corrigé. Les partitions sont reconstruites à partir des identifiants de lésions de
+HAM10000, si bien qu'aucune lésion n'apparaît dans deux partitions (le découpage officiel de
+DermaMNIST partageait 886 images de test avec des lésions d'entraînement). Tous les modèles sont
+réentraînés ; les poids des pertes sont calibrés un facteur à la fois et choisis sur la validation
+uniquement ; le test n'est lu qu'une fois, après le gel du protocole. L'interpolation bicubique, un
+SRResNet $L_1$ (A0), un SRGAN sans (A) et avec (A+VGG) perte perceptuelle et un SRGAN avec attention
+par canal et perte de structure Sobel/SSIM (C+VGG) sont comparés à trois résolutions (32$\to$128,
+48$\to$192 et 64$\to$256~px), sur un flou et un bruit simulés de trois niveaux fixés à l'avance, avec
+deux classifieurs gelés (ResNet-18 et DenseNet-121, trois graines chacun) et des intervalles bootstrap
+appariés au niveau de la lésion.
 
-L'interpolation bicubique conserve un PSNR élevé (36,65~dB) mais fait chuter le F1 macro de 0,803 à
-0,413, et le générateur $L_1$ l'améliore à peine (0,452). Les variantes adversariales perdent environ
-2~dB de PSNR mais récupèrent l'essentiel des performances : le meilleur modèle, C\,+\,VGG, atteint un
-F1 macro de 0,674, le meilleur LPIPS (0,069) et 83~\% d'accord avec les prédictions sur les images
-réelles. L'attention n'a rien apporté et aucun modèle n'a aidé sur les entrées floues et bruitées. La
-fidélité au pixel et l'utilité divergent donc, et l'écart restant avec les images réelles confirme que
-les reconstructions ne doivent pas servir de preuve diagnostique.
+À 128~px, le classifieur atteint un F1 macro de 0,660 sur les images réelles et de 0,359 sur les images
+bicubiques. Le générateur $L_1$ n'apporte que $+0{,}029$ [0,014 ; 0,044], alors que les générateurs
+adversariaux apportent entre $+0{,}14$ et $+0{,}18$ ; le meilleur modèle, C+VGG, atteint 0,535
+[0,485 ; 0,580], le meilleur LPIPS (0,089) et 81~\% d'accord avec les prédictions sur les images
+réelles, au prix de 1,7~dB de PSNR. Le gain se retrouve avec les deux classifieurs et augmente avec la
+résolution (+0,34 à 256~px). Il disparaît, et s'inverse même, sur les entrées fortement dégradées. La
+fidélité au pixel et l'utilité divergent donc, et les reconstructions ne doivent pas servir de preuve
+diagnostique.
 
-\vspace{6pt}\noindent\textbf{Mots-clés :} super-résolution, GAN, SRGAN, dermatoscopie, DermaMNIST,
-compromis perception--distorsion, évaluation par la tâche.
+\vspace{6pt}\noindent\textbf{Mots-clés :} super-résolution, GAN, SRGAN, dermatoscopie, HAM10000,
+partition par lésion, compromis perception--distorsion, évaluation par la tâche.
 
 \unnumberedchapter{List of Abbreviations}
 {\setstretch{1.15}
 \begin{tabular}{@{}p{2.4cm}p{0.4cm}p{11cm}@{}}
 AMP & : & Automatic Mixed Precision \\
 BCE & : & Binary Cross-Entropy \\
-BN & : & Batch Normalisation \\
 CI & : & Confidence Interval \\
 CNN & : & Convolutional Neural Network \\
 GAN & : & Generative Adversarial Network \\
 GPU & : & Graphics Processing Unit \\
-HR & : & High Resolution (128$\times$128 px) \\
+HR & : & High Resolution (128, 192 or 256~px) \\
 LPIPS & : & Learned Perceptual Image Patch Similarity \\
-LR & : & Low Resolution (32$\times$32 px); also learning rate in tables \\
-MSE & : & Mean Squared Error \\
+LR & : & Low Resolution (input, 4 times smaller); also learning rate in tables \\
 PReLU & : & Parametric Rectified Linear Unit \\
 PSNR & : & Peak Signal-to-Noise Ratio \\
 SE & : & Squeeze-and-Excitation (channel attention) \\
@@ -190,21 +193,26 @@ Gen''), asks the following question:
 Can high-resolution skin-lesion images be reconstructed without distorting the visual cues on which
 classification relies?
 \end{quote}
-To answer it, we do not stop at image-quality metrics. We place a classifier, trained once on real
-128~px images and then frozen, after every reconstruction method, and we measure how much of its
-real-image performance survives.
+To answer it, we do not stop at image-quality metrics. We place classifiers, trained once on real
+images and then frozen, after every reconstruction method, and we measure how much of their
+real-image performance survives. The classifiers are experimental measuring instruments, not
+diagnostic tools, and all degradations studied here are simulated.
 
-Our work makes three contributions: a controlled comparison of four SRGAN-family generators trained
-from scratch under an identical budget, with ablations; a task-based evaluation combining image
-quality, lesion stability and classification utility, with confidence intervals; and a reproducible
-pipeline (frozen data splits, public Git repository, end-to-end Jupyter notebook).
+This version of the report follows a review of a first version. The review found that the official
+DermaMNIST split is made per image, so that photographs of the same lesion appeared in both training and
+test, and asked for a stricter protocol. We therefore rebuilt every partition from the lesion
+identifiers, retrained every model from scratch, calibrated the loss weights on validation only, read
+the test split once after freezing the protocol, used a single statistical estimator with
+lesion-level paired intervals, and added two resolutions, three degradation severities, a second
+classifier and a second generator seed. Appendix~\ref{app:review} maps each remark to the change made.
+None of the numbers of the first version is reused.
 
 The report is organised in four chapters. Chapter~\ref{ch:sota} presents the project context and the
-state of the art of the models we use. Chapter~\ref{ch:arch} describes the data and the adopted
-architecture, from input to output. Chapter~\ref{ch:exp} details the experimental environment, the
-choice of parameters and the results. Chapter~\ref{ch:disc} discusses what these results mean and
-their limits, before a general conclusion. The appendices describe the Git repository and the
-notebook.
+state of the art of the models we use. Chapter~\ref{ch:arch} describes the data, the corrected splits
+and the adopted architecture, from input to output. Chapter~\ref{ch:exp} details the experimental
+environment, the calibration and the results. Chapter~\ref{ch:disc} discusses what these results mean
+and their limits, before a general conclusion. The appendices describe the Git repository, the Kaggle
+pipeline, the response to the review and the contributions.
 
 % ====================================================================== CH 1
 \chapter{Context and State of the Art}\label{ch:sota}
@@ -236,12 +244,14 @@ contain helps or misleads a model that recognises lesions.
 
 \subsection{Objectives}
 \begin{itemize}
-\item Train an SRGAN generator from scratch for $\times$4 super-resolution of DermaMNIST images.
-\item Build improved variants (channel attention, structure-preservation loss) and isolate the effect
-of each component by ablation, under an identical training budget.
-\item Evaluate every method on image quality, stability of lesion features and utility for a frozen
-classifier, with seed variation and confidence intervals.
-\item Test robustness on a second, harder degradation.
+\item Train an SRGAN generator from scratch for $\times$4 super-resolution of HAM10000 images, on
+partitions in which no lesion appears twice.
+\item Build an improved variant (channel attention, structure-preservation loss), isolate the effect
+of each component by ablation under an identical budget, and calibrate the loss weights on validation.
+\item Evaluate every method on image quality, stability of lesion features and utility for two frozen
+classifiers, with lesion-level paired confidence intervals.
+\item Test robustness on three pre-defined degradation severities and repeat the comparison at 192 and
+256~px.
 \item Deliver reproducible code, frozen splits, a data card, a notebook and this report.
 \end{itemize}
 
@@ -294,8 +304,8 @@ the original SRGAN design, which is smaller and fits the weekly GPU budget of a 
 Squeeze-and-excitation (SE) blocks~\cite{hu2018} compute one weight per feature channel from the
 channel's global average and rescale the channels accordingly, so that the network can emphasise
 informative features. RCAN~\cite{zhang2018rcan} placed such channel attention inside very deep
-residual SR networks and reported clear gains on natural images. Our variant B adds an SE block at the
-end of every residual block.
+residual SR networks and reported clear gains on natural images. Our variant C adds an SE block at the
+end of every residual block, together with the structure loss described next.
 
 \subsection{Structure-preserving losses}
 Zhao et al.~\cite{zhao2017} showed that combining $L_1$ with an SSIM-based loss improves image
@@ -337,9 +347,10 @@ SRCNN~\cite{dong2016} & First CNN mapping LR$\to$HR & Historical reference \\
 SRResNet~\cite{ledig2017} & 16 residual blocks, PixelShuffle, pixel loss & Generator backbone; A0 \\
 SRGAN~\cite{ledig2017} & Adversarial and VGG perceptual losses & Reference model A \\
 ESRGAN~\cite{wang2018esrgan} & Dense residual blocks, relativistic GAN & Not used (budget) \\
-SE / RCAN~\cite{hu2018,zhang2018rcan} & Channel attention in residual blocks & Variant B \\
+SE / RCAN~\cite{hu2018,zhang2018rcan} & Channel attention in residual blocks & Part of variant C \\
 SSIM / gradient losses~\cite{zhao2017,ma2020} & Supervise structure and edges & Variant C \\
 ResNet-18~\cite{he2016} & Residual image classifier & Frozen evaluator \\
+DenseNet-121~\cite{huang2017} & Densely connected classifier & Second frozen evaluator \\
 LPIPS~\cite{zhang2018lpips} & Deep perceptual distance & Evaluation metric \\
 \bottomrule
 \end{tabularx}
@@ -352,98 +363,128 @@ has a risk --- invented detail --- that image metrics cannot reveal. The next ch
 data and the architecture we built from these models, and the pipeline that evaluates them on the
 task.
 
+
 % ====================================================================== CH 2
 \chapter{Data and Adopted Architecture}\label{ch:arch}
 \chaptercontents
 
 \chapintro
-This chapter describes the data, how the low-resolution inputs are made, and the architecture we
-adopted: the complete pipeline from input to output, the generator and discriminator, the losses, the
-variants and the best configuration.
+This chapter describes the data, the corrected lesion-level splits, how the low-resolution inputs are
+made at three resolutions and three degradation severities, and the architecture: the complete pipeline
+from input to output, the generator and discriminator, the losses, the variants and the evaluation
+classifiers.
 
-\section{Dataset: DermaMNIST}
+\section{Dataset: HAM10000}
 
 \subsection{Composition}
-We use DermaMNIST~\cite{yang2023} at 128$\times$128 pixels, the MedMNIST+ version of
-HAM10000~\cite{tschandl2018}: 10{,}015 RGB dermoscopic images, each labelled with one of seven
-diagnostic classes, distributed under the CC BY-NC~4.0 licence. Table~\ref{tab:split} gives the number
-of images per class and split.
+We use the original images of HAM10000~\cite{tschandl2018}: 10{,}015 RGB dermoscopic photographs of
+600$\times$450 pixels, of 7{,}470 distinct lesions, each labelled with one of seven diagnostic classes
+and distributed under the CC BY-NC~4.0 licence. HAM10000 is also the source of DermaMNIST~\cite{yang2023},
+which we used in the first version; working from the originals gives access to the lesion identifiers
+and to resolutions above 128~px. Table~\ref{tab:split} gives the number of images per class.
 
 \begin{table}[H]
 \centering\small
-\caption{Images per class and split (official DermaMNIST splits)}
+\caption{Images per class: whole dataset, train + validation, and reserved test split (lesion-level split)}
 \label{tab:split}
 \setstretch{1.1}
 \begin{tabular}{@{}rlrrrr@{}}
 \toprule
-ID & Class & Train & Val & Test & \% of train \\
+ID & Class & All & Train + val & Test & \% of all \\
 \midrule
-0 & Actinic keratoses and intraepithelial carcinoma & 228 & 33 & 66 & 3.3 \\
-1 & Basal cell carcinoma & 359 & 52 & 103 & 5.1 \\
-2 & Benign keratosis-like lesions & 769 & 110 & 220 & 11.0 \\
-3 & Dermatofibroma & 80 & 12 & 23 & 1.1 \\
-4 & Melanoma & 779 & 111 & 223 & 11.1 \\
-5 & Melanocytic nevi & 4{,}693 & 671 & 1{,}341 & 67.0 \\
-6 & Vascular lesions & 99 & 14 & 29 & 1.4 \\
+0 & Actinic keratoses and intraepithelial carcinoma & 327 & 262 & 65 & 3.3 \\
+1 & Basal cell carcinoma & 514 & 415 & 99 & 5.1 \\
+2 & Benign keratosis-like lesions & 1{,}099 & 879 & 220 & 11.0 \\
+3 & Dermatofibroma & 115 & 104 & 11 & 1.1 \\
+4 & Melanoma & 1{,}113 & 922 & 191 & 11.1 \\
+5 & Melanocytic nevi & 6{,}705 & 5{,}338 & 1{,}367 & 67.0 \\
+6 & Vascular lesions & 142 & 120 & 22 & 1.4 \\
 \midrule
- & Total & 7{,}007 & 1{,}003 & 2{,}005 & \\
+ & Total & 10{,}015 & 8{,}040 & 1{,}975 & \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-The classes are strongly imbalanced (Fig.~\ref{fig:dist}): melanocytic nevi make up two thirds of the
-training set and dermatofibroma only 1.1\% (80 images). For this reason all classification results are
-reported with macro F1 and per-class recall rather than accuracy.
+The classes are strongly imbalanced: melanocytic nevi make up two thirds of the images and
+dermatofibroma only 1.1\%. All classification results are therefore reported with macro F1 and
+per-class recall rather than accuracy. Fig.~\ref{fig:examples} shows typical images: hair often crosses
+the lesion, framing and lighting vary, and melanoma, nevi and benign keratoses look alike; these
+look-alike classes are where a reconstruction that alters texture is most likely to change a decision.
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=0.78\textwidth]{figures/fig1_class_distribution.png}
-\caption{Training images per class in DermaMNIST}
-\label{fig:dist}
-\end{figure}
-
-Fig.~\ref{fig:examples} shows six random training images per class. Hair often crosses the lesion,
-framing and lighting vary, and melanoma, nevi and benign keratoses look alike; these look-alike classes
-are where a reconstruction that alters texture is most likely to change a classifier's decision.
-
-\begin{figure}[H]
-\centering
-\includegraphics[width=0.62\textwidth]{figures/fig2_examples_per_class.jpg}
-\caption{Six random real 128~px training images per class}
+\includegraphics[width=0.55\textwidth]{figures/fig2_examples_per_class.jpg}
+\caption{Six random images per class (DermaMNIST 128~px versions of HAM10000 images, shown for
+illustration)}
 \label{fig:examples}
 \end{figure}
 
-\subsection{Splits and reproducibility}
-We keep the official splits: 7{,}007 training, 1{,}003 validation and 2{,}005 test images. They were
-frozen before any training in versioned files that store, for every image, its index, its label and
-the SHA-1 hash of the 128~px image; any change in the data changes the hashes and is detectable.
-Regenerating the data on Kaggle reproduced the committed files image for image. The training split is
-used to train the generators and the classifier, the validation split to select the classifier's
-checkpoint, and the test split once, after all training.
+\subsection{Lesion-level splits}\label{sec:split}
+HAM10000 often contains several photographs of the same lesion (10{,}015 images for 7{,}470 lesions).
+The official DermaMNIST split is made per image, so photographs of one lesion can fall in both training
+and test: 886 DermaMNIST test images share a lesion with the training set~\cite{abhishek2025}, which
+inflates every test score. We rebuilt the partitions from the HAM10000 \texttt{lesion\_id}: lesions,
+not images, are assigned to train, validation and test (70/10/20\%) with a stratified group $k$-fold
+(stratified by diagnosis, seed 2026). A check run before any training verifies that the three sets of
+lesions and of images have an empty intersection, and stops the pipeline otherwise
+(Table~\ref{tab:leak}). The split files (image, lesion, label) are versioned, and their SHA-1 hashes are
+recorded when the protocol is frozen.
+
+\begin{table}[H]
+\centering\small
+\caption{Lesion-level split and leakage check (output of \texttt{prepare\_ham.py} on Kaggle)}
+\label{tab:leak}
+\setstretch{1.1}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+ & Train & Validation & Test \\
+\midrule
+Images & 7{,}028 & 1{,}012 & 1{,}975 \\
+Lesions & 5{,}227 & 748 & 1{,}495 \\
+\midrule
+Lesions shared with the other splits & 0 & 0 & 0 \\
+Images shared with the other splits & 0 & 0 & 0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Because whole lesions are kept together, the rare classes cannot be split exactly in proportion: the
+test split holds only 11 dermatofibroma and 22 vascular images, and the recalls of these classes are
+uncertain. The training split trains the generators and the classifiers; the validation split selects
+the classifier checkpoints, the loss weights and the resolution settings; the test split is read once,
+at the end.
 
 \section{Dataset before and after degradation}
-The 128~px image is the target. The 32~px inputs are computed from it, so every input has an exact
-ground truth (Fig.~\ref{fig:degr}):
+From each 600$\times$450 original we take the central 450$\times$450 square, so that the lesion keeps
+its shape (no stretching), and downsample it with a Lanczos filter to the three target sizes, 128, 192
+and 256~px. These targets are true reductions of the native image; no interpolated enlargement is ever
+used as a target. The inputs are four times smaller (32, 48 and 64~px) and are computed from the
+target, so every input has an exact ground truth (Fig.~\ref{fig:degr}):
 \begin{itemize}
-\item \textbf{Bicubic $\times$4} (main setting): bicubic downsampling from 128 to 32~px.
-\item \textbf{Blur + noise} (robustness setting): Gaussian blur ($\sigma=1$~px) on the 128~px image,
-bicubic downsampling, then additive Gaussian noise ($\sigma=5/255$) with a fixed seed (2026).
+\item \textbf{Bicubic $\times$1/4} (main setting): bicubic downsampling of the target.
+\item \textbf{Blur + noise}, three severities fixed before any experiment: Gaussian blur on the target,
+bicubic downsampling, then additive Gaussian noise on the input. \emph{Mild}: $\sigma_{blur}=0.5$~px,
+$\sigma_{noise}=2/255$; \emph{moderate}: 1.0~px, 5/255 (the single degradation of the first version);
+\emph{severe}: 1.5~px, 10/255. The blur radius is given for 128~px and scaled with the target size, so
+that the physical blur is the same at every resolution; the noise uses a fixed per-image seed.
 \end{itemize}
+These degradations are \textbf{simulated}: they are a controlled stress test, not a model of a real
+camera or of real low-resolution acquisitions.
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=0.80\textwidth]{figures/fig3_degradations.png}
-\caption{Dataset before and after degradation: HR target, LR bicubic input, LR blur + noise input (both
-shown enlarged without interpolation) and bicubic $\times$4 upsampling, the non-learned baseline}
+\includegraphics[width=0.92\textwidth]{figures/v2/v2_degradations.png}
+\caption{Dataset before and after degradation: 128~px target and its 32~px inputs at the four
+settings (inputs enlarged without interpolation)}
 \label{fig:degr}
 \end{figure}
 
 \section{End-to-end pipeline}
-Fig.~\ref{fig:pipeline} shows the whole pipeline, from input to output. A real 128~px image is degraded
-to 32~px; the generator $G$ reconstructs a 128~px image; the reconstruction is compared with the real
-image by image-quality metrics and, above all, passed to the frozen classifier, whose prediction is
-compared with the true label and with the prediction made on the real image. During training only,
-the generator is optimised with the losses of Section~\ref{sec:losses} against the real image.
+Fig.~\ref{fig:pipeline} shows the whole pipeline, from input to output. A target image is degraded to
+a four times smaller input; the generator $G$ reconstructs an image of the target size; the
+reconstruction is compared with the target by image-quality metrics and, above all, passed to two frozen
+classifiers, whose predictions are compared with the true label and with the predictions made on the
+real image. During training only, the generator is optimised with the losses of Section~\ref{sec:losses}.
 
 \begin{figure}[H]
 \centering
@@ -455,14 +496,14 @@ the generator is optimised with the losses of Section~\ref{sec:losses} against t
   gen/.style={blk, fill=emsigreen!14, draw=emsigreen!70!black, minimum height=14mm},
   lab/.style={font=\scriptsize\itshape, text=black!65, align=center}]
   \node[img] (hr) {\includegraphics[width=1.85cm]{figures/pipe_hr.png}};
-  \node[lab, below=1pt of hr] (hrlab) {Real HR\\128$\times$128};
-  \node[blk, right=0.55cm of hr] (deg) {Degradation\\bicubic $\downarrow$4\\(or blur + $\downarrow$4 + noise)};
+  \node[lab, below=1pt of hr] (hrlab) {Real HR\\128, 192 or 256 px};
+  \node[blk, right=0.55cm of hr] (deg) {Degradation\\bicubic $\downarrow$4\\(or blur + $\downarrow$4 + noise,\\3 severities)};
   \node[img, right=0.55cm of deg] (lr) {\includegraphics[width=0.95cm]{figures/pipe_lr.png}};
-  \node[lab, below=1pt of lr] {LR input\\32$\times$32};
+  \node[lab, below=1pt of lr] {LR input\\32, 48 or 64 px};
   \node[gen, right=0.55cm of lr] (g) {\textbf{Generator $G$}\\SRResNet, 16 res.\ blocks\\(+ SE attention)\\PixelShuffle $\times$2 $\times$2};
-  \node[blk, right=0.55cm of g, minimum width=1.85cm, minimum height=1.85cm] (sr) {SR output\\128$\times$128};
+  \node[blk, right=0.55cm of g, minimum width=1.85cm, minimum height=1.85cm] (sr) {SR output\\$\times$4};
   \node[blk, right=0.6cm of sr, yshift=0.75cm] (met) {Image metrics vs HR\\PSNR, SSIM, LPIPS,\\contour error, Dice};
-  \node[blk, right=0.6cm of sr, yshift=-0.85cm] (cls) {Frozen ResNet-18\\(trained on real HR)};
+  \node[blk, right=0.6cm of sr, yshift=-0.85cm] (cls) {Frozen ResNet-18\\and DenseNet-121\\(trained on real HR)};
   \node[blk, right=0.45cm of cls] (pred) {Prediction\\vs label (F1)\\vs HR prediction};
   \draw[->] (hr) -- (deg); \draw[->] (deg) -- (lr); \draw[->] (lr) -- (g); \draw[->] (g) -- (sr);
   \draw[->] (sr.east) -- ++(0.25,0) |- (met.west);
@@ -474,8 +515,7 @@ the generator is optimised with the losses of Section~\ref{sec:losses} against t
   \draw[->, black!45] (hrlab.south) |- (low) |- (met.east);
   \node[lab, anchor=north] at ($(tr.south)+(0,-0.38)$) {real HR image = target of the losses and reference of the metrics};
 \end{tikzpicture}}
-\caption{End-to-end pipeline from input to output (the example is a real training lesion and its 32~px
-input)}
+\caption{End-to-end pipeline from input to output}
 \label{fig:pipeline}
 \end{figure}
 
@@ -494,19 +534,21 @@ The generator follows SRResNet: a 9$\times$9 convolution with 64 channels and PR
 blocks, each made of two 3$\times$3 convolutions with batch normalisation and PReLU; a 3$\times$3
 convolution with batch normalisation and a global skip connection; two upsampling stages (3$\times$3
 convolution, PixelShuffle $\times$2, PReLU); and a final 9$\times$9 convolution with $\tanh$. It has
-1.55~million parameters and is trained from scratch, without pretrained weights. In variants B and C,
-every residual block ends with an SE channel-attention module (global average pooling, two
-1$\times$1 convolutions with reduction 16, sigmoid), for 1.56~million parameters in total.
+1.55~million parameters and is trained from scratch, without pretrained weights. It is fully
+convolutional, so the same network applies to 32, 48 or 64~px inputs. In variant C, every residual
+block ends with an SE channel-attention module (global average pooling, two 1$\times$1 convolutions
+with reduction 16, sigmoid), for 1.56~million parameters in total.
 
 \subsection{Discriminator}
 The discriminator follows SRGAN: eight 3$\times$3 convolutions with batch normalisation and LeakyReLU
-(slope 0.2), from 64 to 512 channels, with stride 2 every second layer (128$\to$8~px); then global
-average pooling and two 1$\times$1 convolutions (1{,}024 channels, then 1) that output a real/fake logit.
-It has 5.2~million parameters and is trained with binary cross-entropy.
+(slope 0.2), from 64 to 512 channels, with stride 2 every second layer; then global average pooling and
+two 1$\times$1 convolutions (1{,}024 channels, then 1) that output a real/fake logit. The global pooling
+makes it independent of the image size. It has 5.2~million parameters and is trained with binary
+cross-entropy.
 
 \section{Loss functions}\label{sec:losses}
-With $x$ the 32~px input, $\hat{y}=G(x)$ the reconstruction and $y$ the real image, both in $[0,1]$,
-the generator minimises
+With $x$ the input, $\hat{y}=G(x)$ the reconstruction and $y$ the real image, both in $[0,1]$, the
+generator minimises
 \begin{equation}
 \begin{split}
 \mathcal{L}_G = {} & \underbrace{\|\hat{y}-y\|_1}_{\text{pixel}}
@@ -520,11 +562,12 @@ where $\mathcal{L}_{adv}=-\log D(\hat{y})$ is the non-saturating adversarial los
 features of a frozen ImageNet VGG19, and $S$ the Sobel gradient magnitude of the luminance. The
 discriminator minimises $-\log D(y)-\log\bigl(1-D(\hat{y})\bigr)$. The VGG network is a frozen auxiliary
 loss network, allowed by the project rules because it is declared and ablated; it is distinct from the
-evaluation classifier, so the generator is never optimised for the evaluator.
+evaluation classifiers, so the generator is never optimised for the evaluator.
 
-\section{Variants and best configuration}
-Each variant switches on the terms and modules listed in Table~\ref{tab:variants}; every variant
-receives exactly the same training budget.
+\section{Variants and selected configuration}
+Each variant switches on the terms and modules listed in Table~\ref{tab:variants}. Each comparison
+between two consecutive rows changes one factor, and every variant receives exactly the same training
+budget.
 
 \begin{table}[H]
 \centering\small
@@ -534,34 +577,38 @@ receives exactly the same training budget.
 \setlength{\tabcolsep}{4pt}
 \begin{tabular}{@{}lllccccc@{}}
 \toprule
-Variant & Generator & What it tests & $L_1$ & Adv. & VGG & Struct. & SE \\
+Variant & Generator & What it isolates & $L_1$ & Adv. & VGG & Struct. & SE \\
 \midrule
-A0 & SRResNet & effect of the GAN loss & \checkmark & & & & \\
-A + VGG & SRGAN & reference SRGAN & \checkmark & \checkmark & \checkmark & & \\
-B + VGG & SRGAN + SE & effect of attention & \checkmark & \checkmark & \checkmark & & \checkmark \\
-C & SRGAN + SE & effect of VGG (vs C+VGG) & \checkmark & \checkmark & & \checkmark & \checkmark \\
-\textbf{C + VGG} & SRGAN + SE & effect of structure (vs B) & \checkmark & \checkmark & \checkmark & \checkmark & \checkmark \\
+A0 & SRResNet & pixel-loss baseline & \checkmark & & & & \\
+A & SRGAN & adversarial loss (vs A0) & \checkmark & \checkmark & & & \\
+A + VGG & SRGAN & perceptual loss (vs A) & \checkmark & \checkmark & \checkmark & & \\
+C + VGG & SRGAN + SE & structure + attention (vs A+VGG) & \checkmark & \checkmark & \checkmark & \checkmark & \checkmark \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-The best configuration is \textbf{C\,+\,VGG}, which combines all components. On the 2{,}005 test images
-it reaches a macro F1 of 0.674 against 0.413 for bicubic interpolation, the best LPIPS (0.069) and
-83.0\% agreement with the classifier's predictions on real images (details in
-Chapter~\ref{ch:exp}). A0 and C\,+\,VGG are also trained on the blur + noise inputs.
+The loss weights of C+VGG were then calibrated on validation (Section~\ref{sec:calib}); the
+configuration selected by the pre-defined rule halves the perceptual weight ($\lambda_v=3\cdot10^{-3}$)
+and is called \emph{selected C+VGG} below. The variant with attention but without the structure loss
+(B in the first version) is not part of the corrected protocol; its first-version result showed no
+gain from attention.
 
-\section{Evaluation classifier}
-The classifier is a ResNet-18~\cite{he2016} initialised with ImageNet weights --- allowed because it is
-used only for evaluation --- and trained on the real 128~px training images only, with three seeds. Its
-best checkpoint on validation macro F1 is kept and frozen. The same three networks are then applied,
-unchanged, to the real test images and to every reconstruction. On real test images they reach a macro
-F1 of $0.803\pm0.011$, the ceiling for all methods.
+\section{Evaluation classifiers}
+Two classifiers measure the utility of the reconstructions: a ResNet-18~\cite{he2016} and, as a second
+instrument, a DenseNet-121~\cite{huang2017}, both initialised with ImageNet weights --- allowed because
+they are used only for evaluation --- and trained on the real training images only, with three seeds
+each and one classifier per resolution. The checkpoint with the best validation macro F1 is kept and
+frozen; the same networks are then applied, unchanged, to the real test images and to every
+reconstruction. On real 128~px test images they reach a macro F1 of 0.660 (ResNet-18) and 0.707
+(DenseNet-121), the ceiling for all methods. These values are lower than in the first version (0.803):
+the lesion-level split removes the advantage that leaked lesions gave.
 
 \chapconclusion
-The adopted architecture combines an SRResNet generator, an SRGAN discriminator and a set of losses
-that can be switched on one at a time, so that each component's effect can be measured. The frozen
-classifier closes the pipeline and turns each reconstruction into a measurable utility. The next
-chapter describes how and where these models were trained, how their parameters were chosen, and the
+The corrected data pipeline keeps each lesion in a single split, uses undistorted crops of the
+original images at three resolutions, and defines its degradations in advance. The architecture
+combines an SRResNet generator, an SRGAN discriminator and losses that can be switched on one at a
+time; two frozen classifiers close the pipeline and turn each reconstruction into a measurable
+utility. The next chapter describes how and where the models were trained and calibrated, and the
 results.
 
 % ====================================================================== CH 3
@@ -569,52 +616,86 @@ results.
 \chaptercontents
 
 \chapintro
-This chapter describes the experimental environment, where and how the models were trained, the
-choice of parameters and the evaluation protocol, then presents the results: training behaviour,
-quantitative comparison, ablations, per-class behaviour, robustness and cost.
+This chapter describes the experimental environment, the GPU calibration, the choice and calibration
+of the parameters and the evaluation protocol, then presents the results on the reserved test split:
+main comparison, paired differences, ablations, second classifier and second seed, per-class
+behaviour, robustness to degradation, other resolutions and cost.
 
 \section{Experimental environment}
 
 \subsection{Hardware and platform}
-All training and evaluation ran on \textbf{Kaggle}, in notebooks with the \emph{GPU T4 $\times$2}
-accelerator: NVIDIA Tesla T4 GPUs with 16~GB of memory each, of which our scripts use one. The free
-quota is about 30 GPU hours per week and per account. Code was written locally in VS Code on Windows
-and versioned with Git on GitHub.
+All training and evaluation ran on \textbf{Kaggle}, in one background session (\emph{Save Version
+$\rightarrow$ Save \& Run All}) with the \emph{GPU T4 $\times$2} accelerator: two NVIDIA Tesla T4 GPUs
+with 15~GB of usable memory each. Code was written locally in VS Code on Windows and versioned with Git
+on GitHub; the Kaggle session clones the repository at a given commit, so the run is tied to a fixed
+version of the code.
 
 \subsection{Software}
-Table~\ref{tab:software} lists the software stack; exact versions are printed by the first cell of the
-notebook (Appendix~\ref{app:notebook}).
+Table~\ref{tab:software} lists the software stack, with the versions printed by the run.
 
 \begin{table}[H]
 \centering\small
 \caption{Software environment}
 \label{tab:software}
 \setstretch{1.1}
-\begin{tabularx}{\textwidth}{@{}p{3.6cm}X@{}}
+\begin{tabularx}{\textwidth}{@{}p{4.2cm}X@{}}
 \toprule
 Component & Use \\
 \midrule
-Python 3 (Kaggle image) & Language of all scripts \\
-PyTorch, torchvision~\cite{paszke2019} & Models, training, mixed precision (\texttt{torch.amp}), ResNet-18 and VGG19 weights \\
-MedMNIST & Download of DermaMNIST 128~px \\
-NumPy, Pillow & Image arrays, bicubic resizing, blur and noise \\
-scikit-learn & Macro F1, per-class recall \\
+Python 3.13 (Kaggle image) & Language of all scripts \\
+PyTorch 2.11, torchvision 0.26~\cite{paszke2019} & Models, training, mixed precision (\texttt{torch.amp}), ResNet-18, DenseNet-121 and VGG19 weights \\
+NumPy, Pillow & Image arrays, cropping, Lanczos and bicubic resizing, blur and noise \\
+scikit-learn & Stratified group split, macro F1 \\
 scikit-image, SciPy & Otsu thresholding, Sobel filters \\
 LPIPS & Perceptual metric (AlexNet features) \\
 Matplotlib & Figures \\
 Git, GitHub & Version control, public repository \\
-VS Code, PowerShell & Local development \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
 \subsection{Where and how the models were trained}
-The models were trained in Kaggle notebooks launched with \emph{Save Version $\rightarrow$ Save \& Run
-All}, which runs the notebook in the background on Kaggle's servers, with the browser closed, and keeps
-all outputs. Each run clones the repository, rebuilds the data, trains and evaluates. To survive
-interrupted sessions, a checkpoint (generator, discriminator, optimisers, schedulers, random state) is
-written atomically at every epoch, and training resumes with the \texttt{--resume} option. Mixed
-precision~\cite{micikevicius2018} halves memory use and speeds up training on the T4.
+A scheduler (\texttt{run\_pipeline.py}) keeps both GPUs busy by running two jobs at a time, each on its
+own GPU, in a fixed priority order and only once their dependencies are finished (for example, the
+selected configuration is trained only after the calibration has been evaluated). A time guard starts
+an optional job only if it can finish within Kaggle's 12-hour limit, and the final step --- freezing the
+protocol, reading the test split, drawing the figures --- always runs. Every training job writes a
+checkpoint at each epoch and can resume; finished jobs are skipped if the run is relaunched. Mixed
+precision~\cite{micikevicius2018} reduces memory use and speeds up training on the T4. The complete run
+took 9~h~16~min of session time and 16.4 GPU-hours of training jobs; every job finished and none was
+skipped.
+
+\section{GPU calibration before training}
+Before training, the most expensive model (C+VGG in its adversarial phase, with every loss active) was
+run for 60 updates followed by a short validation, for each candidate setting. Table~\ref{tab:probe}
+records the native source, input and output sizes, batch, precision, peak GPU memory, time per update
+and the estimated total time for the full budget (an upper bound, since the cheaper warm-up phase is
+counted as adversarial).
+
+\begin{table}[H]
+\centering\small
+\caption{GPU probes on a T4 (C+VGG, 60 updates, AMP fp16, batch 32; native source: central 450~px
+crop of the 600$\times$450 original)}
+\label{tab:probe}
+\setstretch{1.1}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Input$\to$output (px) & Training crop & Peak memory (GB) & s / update & Estimated total (min) \\
+\midrule
+32$\to$128 & whole image (128) & 2.58 & 0.66 & 97 \\
+48$\to$192 & whole image (192) & 5.56 & 1.03 & 150 \\
+48$\to$192 & HR patch 128 & 2.58 & 0.66 & 96 \\
+64$\to$256 & whole image (256) & 9.73 & 2.03 & 296 \\
+64$\to$256 & HR patch 128 & 2.58 & 0.48 & 71 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+Every setting fits in memory, but whole 256~px images would take three times the 128~px budget. Following
+the rule fixed before training, 192 and 256~px models are trained on random 128~px HR patches (32 or
+48~px input patches): every resolution then sees training crops of the same size and the same number
+of pixels per update, and only the content scale changes. Evaluation always uses whole images.
 
 \section{Choice of parameters}
 Table~\ref{tab:hparams} lists the training settings and the reason for each choice. All generator
@@ -630,229 +711,400 @@ variants share the same budget so that differences come from the method, not fro
 Setting & Value & Rationale \\
 \midrule
 \multicolumn{3}{@{}l}{\emph{Generators}} \\
-Epochs / generator updates & 40 / 8{,}720 & Fits all runs in the weekly GPU quota \\
-Batch size & 32 & Stable batch-norm statistics; fits T4 memory \\
+Epochs / generator updates & 40 / 8{,}760 & Fits every run in one 12-hour session \\
+Batch size, precision & 32, AMP fp16 & Stable batch-norm statistics; probed memory \\
 Optimiser, learning rate & Adam~\cite{kingma2015}, $10^{-4}$ & Setting of SRGAN \\
 Learning-rate schedule & $\div10$ at 75\% of training & Stabilises the end of training \\
-$L_1$-only warm-up & first 25\% (2{,}180 updates) & Avoids early GAN instability \\
-$\lambda_a$, $\lambda_v$ & $10^{-3}$, $6\cdot10^{-3}$ & Weights of SRGAN \\
-$\lambda_e$, $\lambda_s$ & 0.1, 0.1 & Same order of magnitude as the $L_1$ term \\
+$L_1$-only warm-up & first 25\% of updates & Avoids early GAN instability \\
+$\lambda_a$ & $10^{-3}$ & Weight of SRGAN \\
+$\lambda_v$, $\lambda_e$, $\lambda_s$ & calibrated (Section~\ref{sec:calib}) & Reference $6\cdot10^{-3}$, 0.1, 0.1 \\
 Residual blocks, channels & 16, 64 & SRResNet design \\
 Augmentation & flips, 90$^\circ$ rotations & Lesions have no canonical orientation \\
-Seed & 0 & One seed per generator (GPU budget) \\
+Seeds & 0 (and 1 for A0, selected C+VGG) & Second generator seed \\
 \midrule
-\multicolumn{3}{@{}l}{\emph{Evaluation classifier (ResNet-18)}} \\
+\multicolumn{3}{@{}l}{\emph{Evaluation classifiers (ResNet-18, DenseNet-121)}} \\
 Initialisation, epochs & ImageNet, 30 & Pretrained weights allowed for evaluators \\
 Optimiser & AdamW~\cite{loshchilov2019}, $3\cdot10^{-4}$, cosine & Standard fine-tuning setting \\
+Batch size & 128 (ResNet), 64 (DenseNet) & Memory \\
 Loss & class-weighted cross-entropy & Counteracts the 67\% nevus imbalance \\
 Checkpoint selection & best validation macro F1 & The test split is never used \\
-Seeds & 0, 1, 2 & Mean $\pm$ standard deviation \\
+Seeds & 0, 1, 2 & Seed spread reported separately \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-The structure-loss weights were checked against the training logs: at the end of training the
-weighted terms of C\,+\,VGG are 0.014 for $L_1$, 0.005 for the Sobel term and 0.014 for the SSIM term,
-so no term dominates.
+\section{Calibration of the loss weights}\label{sec:calib}
+The structure and perceptual weights were calibrated one factor at a time around the reference C+VGG
+($\lambda_v=6\cdot10^{-3}$, $\lambda_e=\lambda_s=0.1$): each weight was multiplied by 0.5 or 2 while the
+others were kept, giving six candidates plus the reference. To fit the budget, this screening used half
+the training length (20 epochs) for all seven runs. The selection rule was written before the runs: the
+candidate with the best mean rank on three \emph{validation} scores --- LPIPS, SSIM and the macro F1 of
+the frozen ResNet-18 --- wins, ties being kept by the reference. Fig.~\ref{fig:calib} shows the scores.
 
-\paragraph{Model selection.} The evaluated generator weights are those of the last epoch. Checkpoints
-were not selected by validation PSNR, because PSNR favours blurry images: for every GAN variant the
-best validation PSNR was reached before the adversarial loss was switched on and then decreased
-(Section~\ref{sec:training}).
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figures/v2/v2_calibration.png}
+\caption{Loss-weight screening on the validation split (20 epochs; selected candidate highlighted)}
+\label{fig:calib}
+\end{figure}
+
+Three candidates tied with the best mean rank (3.33): VGG~$\times$0.5, VGG~$\times$2 and Sobel~$\times$2.
+The tie did not involve the reference, so it was broken by the order of the candidate list, which
+selected VGG~$\times$0.5; we report this mechanical tie-break as it happened. The selected configuration
+was then trained at the full budget like every other model. The screening is noisy: at 20 epochs the
+LPIPS of the seven runs ranges from 0.145 to 0.268, and the reference itself ranked last, whereas at
+the full budget it is as good as the selected configuration on validation (macro F1 0.593 vs 0.567,
+LPIPS 0.089 vs 0.096). The calibration therefore shows that none of the six changes clearly improves on
+the reference, rather than identifying a better weight.
 
 \section{Evaluation protocol}
-All metrics are computed once on the 2{,}005 test images:
+\paragraph{Validation and test.} Every choice --- classifier checkpoints, loss weights, resolution
+settings --- was made on the validation split. Before the test split was read, the protocol was frozen
+in \texttt{protocol\_frozen.json}: the commit of the code, the SHA-1 hashes of the split files, the
+selection and the hashes of the 13 generator weights to be evaluated. The evaluation script refuses to
+read the test split while this file is missing, and the file cannot be overwritten. The test split was
+then evaluated once.
+
+\paragraph{Metrics.}
 \begin{itemize}
 \item \textbf{Image quality:} PSNR, SSIM, LPIPS (AlexNet) and a contour error, the mean absolute
 difference between the Sobel gradient magnitudes of the reconstruction and of the real image.
 \item \textbf{Stability of lesion features:} agreement between the classifier's predictions on the
 reconstruction and on the real image, and Dice between Otsu~\cite{otsu1979} lesion masks.
-\item \textbf{Utility:} macro F1 and per-class recall, mean $\pm$ standard deviation over the three
-classifier seeds.
-\item \textbf{Uncertainty:} 95\% bootstrap confidence interval~\cite{efron1993} over test images
-(1{,}000 resamples) for the macro F1 of the three-classifier ensemble. As required by the course
-protocol, no difference is claimed when two intervals overlap substantially.
+\item \textbf{Utility:} macro F1 and per-class recall of both frozen classifiers.
 \item \textbf{Cost:} generator parameters and inference time per image.
 \end{itemize}
 
+\paragraph{Statistics.} A single estimator is used everywhere: the macro F1 of a method is the
+\emph{mean over the three classifier seeds} of the macro F1. Its 95\% interval is a
+\emph{lesion-level} bootstrap~\cite{efron1993} of that same statistic: the 1{,}495 test lesions are
+resampled with replacement (1{,}000 resamples) and every image of a drawn lesion comes with it, so
+photographs of one lesion are not treated as independent. Comparisons are \emph{paired}: the same
+resamples are applied to every method, and we report the interval of the difference
+(method $-$ bicubic on the same input, method $-$ A0). A difference is called established when its
+paired interval excludes zero. The standard deviation over seeds measures the variability of the
+classifier's training and is reported separately; it is not a confidence interval.
+
 \section{GPU time}
-Table~\ref{tab:compute} reports the training time of every run. The main Kaggle run, including data
-preparation and evaluation, used 4~h~49~min of T4 time.
+Table~\ref{tab:compute} reports the duration of every training job on one T4.
 
 \begin{table}[H]
 \centering\small
-\caption{Training time on one T4 GPU}
+\caption{Training time of each job on one T4 GPU (two jobs ran in parallel)}
 \label{tab:compute}
 \setstretch{1.1}
-\begin{tabular}{@{}lr@{}}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lr@{\hspace{2.2em}}lr@{}}
 \toprule
-Run & Time (min) \\
+Job (128~px unless stated) & min & Job & min \\
 \midrule
-ResNet-18 classifier, 3 seeds & 5.6 \\
-A0 & 13.0 \\
-A + VGG & 50.8 \\
-B + VGG & 52.2 \\
-C & 32.4 \\
-C + VGG & 53.6 \\
-A0, blur + noise & 13.0 \\
-C + VGG, blur + noise & 53.5 \\
+ResNet-18, 3 seeds & 6.2 & A0, seed 1 & 19.1 \\
+DenseNet-121, 3 seeds & 21.3 & Selected C+VGG, seed 1 & 61.8 \\
+A0 & 19.4 & A0, moderate inputs & 19.3 \\
+A & 40.0 & Selected C+VGG, moderate inputs & 62.0 \\
+A + VGG & 58.9 & ResNet-18, 192 / 256~px & 12.8 / 20.5 \\
+C + VGG & 64.8 & DenseNet-121, 192 / 256~px & 40.4 / 67.1 \\
+Calibration, 7 runs of 20 epochs & 31--33 each & A0, 192 / 256~px & 22.3 / 25.9 \\
+Selected C+VGG & 64.7 & Selected C+VGG, 192 / 256~px & 64.3 / 70.9 \\
 \bottomrule
-\end{tabular}
+\end{tabular}}
 \end{table}
 
+\IfFileExists{figures/v2/v2_training_curves.png}{%
 \section{Training behaviour}\label{sec:training}
-Fig.~\ref{fig:curves} shows how the models evolved during training. All generators reach about
-35.5~dB of validation PSNR during the $L_1$ warm-up. When the adversarial loss is switched on at epoch
-10, the PSNR of every GAN variant drops and settles between 34 and 35~dB, while A0 keeps improving
-until it matches bicubic interpolation (36.8~dB). The discriminator loss stays well below the chance
-level ($2\ln2$): the discriminator keeps an advantage throughout, without collapse of training.
+Fig.~\ref{fig:curves} shows the validation PSNR and the discriminator loss during training; the dotted
+line marks the end of the $L_1$ warm-up, when the discriminator is switched on. The PSNR of every GAN
+variant drops at that point and settles below that of A0, which keeps improving: the adversarial loss
+trades pixel fidelity for texture from the moment it is activated. Because PSNR favours blurry outputs,
+the evaluated weights are those of the last epoch, not the epoch with the best validation PSNR.
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=\textwidth]{figures/fig_training_curves.png}
-\caption{Training dynamics: (a) validation PSNR per epoch (dotted line: bicubic); (b) discriminator
-loss of the GAN variants after the warm-up}
+\includegraphics[width=\textwidth]{figures/v2/v2_training_curves.png}
+\caption{Training dynamics at 128~px: validation PSNR and discriminator loss (dotted line:
+discriminator switched on)}
 \label{fig:curves}
-\end{figure}
+\end{figure}}{%
+\paragraph{Model selection.} The evaluated generator weights are those of the last epoch. Checkpoints
+are not selected by validation PSNR, because PSNR favours blurry images and drops for every GAN
+variant once the adversarial loss is switched on.}
 
-\section{Quantitative results}
+\section{Main results at 128 px}
 Table~\ref{tab:main} gives the test results on bicubic inputs and Fig.~\ref{fig:metrics} summarises
 them.
 
 \begin{table}[H]
 \centering\footnotesize
-\caption{Test results on bicubic inputs (2{,}005 images). Macro F1: mean $\pm$ sd over three classifier
-seeds; the 95\% interval is computed on the three-classifier ensemble, hence not centred on the seed
-mean}
+\caption{Test results at 32$\to$128~px on bicubic inputs (1{,}975 images, 1{,}495 lesions). Macro F1:
+mean of three classifier seeds, with its 95\% lesion-bootstrap interval}
 \label{tab:main}
 \setstretch{1.15}
-\setlength{\tabcolsep}{4pt}
+\setlength{\tabcolsep}{3.5pt}
 \resizebox{\textwidth}{!}{%
-\begin{tabular}{@{}lccccccc@{}}
+\begin{tabular}{@{}lcccccccc@{}}
 \toprule
-Method & PSNR$\uparrow$ & SSIM$\uparrow$ & LPIPS$\downarrow$ & Contour$\downarrow$ & Dice$\uparrow$ & Macro F1$\uparrow$ [95\% CI] & Agreement$\uparrow$ \\
+Method & PSNR$\uparrow$ & SSIM$\uparrow$ & LPIPS$\downarrow$ & Contour$\downarrow$ & Dice$\uparrow$ & F1 ResNet-18 [95\% CI] & F1 DenseNet-121 [95\% CI] & Agreement$\uparrow$ \\
 \midrule
-Real HR (ceiling) & --- & --- & --- & --- & --- & 0.803 $\pm$ 0.011 [0.802, 0.853] & 100\% \\
+Real HR (ceiling) & --- & --- & --- & --- & --- & 0.660 [0.605, 0.707] & 0.707 [0.655, 0.750] & 100\% \\
 \midrule
-Bicubic & 36.65 & 0.893 & 0.272 & 0.0497 & 0.955 & 0.413 $\pm$ 0.036 [0.403, 0.460] & 68.6\% \\
-A0 ($L_1$) & \textbf{36.69} & \textbf{0.898} & 0.232 & \textbf{0.0458} & \textbf{0.958} & 0.452 $\pm$ 0.041 [0.431, 0.502] & 70.3\% \\
-A + VGG & 33.96 & 0.836 & 0.091 & 0.0545 & 0.944 & 0.627 $\pm$ 0.012 [0.612, 0.688] & 80.3\% \\
-B + VGG & 34.44 & 0.846 & 0.098 & 0.0533 & 0.943 & 0.620 $\pm$ 0.009 [0.610, 0.692] & 80.9\% \\
-C & 34.91 & 0.861 & 0.076 & 0.0505 & 0.949 & 0.643 $\pm$ 0.013 [0.629, 0.709] & 82.1\% \\
-\textbf{C + VGG} & 34.79 & 0.857 & \textbf{0.069} & 0.0505 & 0.948 & \textbf{0.674 $\pm$ 0.011} [0.667, 0.738] & \textbf{83.0\%} \\
+Bicubic & 34.99 & 0.855 & 0.329 & 0.0598 & 0.945 & 0.359 [0.325, 0.386] & 0.391 [0.345, 0.435] & 69.7\% \\
+A0 ($L_1$) & \textbf{35.06} & \textbf{0.862} & 0.290 & \textbf{0.0557} & \textbf{0.949} & 0.388 [0.354, 0.417] & 0.421 [0.367, 0.480] & 70.5\% \\
+A (SRGAN) & 32.65 & 0.791 & 0.119 & 0.0621 & 0.933 & 0.505 [0.463, 0.541] & 0.503 [0.460, 0.539] & 79.0\% \\
+A + VGG & 32.61 & 0.793 & 0.115 & 0.0634 & 0.932 & 0.495 [0.448, 0.537] & 0.533 [0.492, 0.569] & 79.3\% \\
+\textbf{C + VGG} & 33.27 & 0.810 & \textbf{0.089} & 0.0598 & 0.937 & \textbf{0.535} [0.485, 0.580] & \textbf{0.554} [0.503, 0.598] & \textbf{81.1\%} \\
+Selected C + VGG & 33.42 & 0.819 & 0.095 & 0.0588 & 0.938 & 0.519 [0.478, 0.556] & 0.538 [0.494, 0.578] & 78.0\% \\
 \bottomrule
 \end{tabular}}
 \end{table}
 
-Downsampling to 32~px followed by bicubic interpolation keeps a high PSNR but halves the classifier's
-macro F1 (0.803$\to$0.413), and only 68.6\% of its predictions agree with those made on the real
-images. The $L_1$ generator A0 is the best method on every distortion metric --- PSNR, SSIM, contour
-error, Dice --- yet its F1 interval overlaps that of bicubic: it brings no clear benefit to the
-classifier.
+Downsampling to 32~px followed by bicubic interpolation keeps a high PSNR but almost halves the
+classifier's macro F1 (0.660$\to$0.359), and only 69.7\% of its predictions agree with those made on
+the real images. The $L_1$ generator A0 is the best method on every distortion metric --- PSNR, SSIM,
+contour error, Dice --- but it brings only a small gain in utility.
 
-Every adversarial variant loses 1.8 to 2.7~dB of PSNR with respect to A0 and recovers far more of the
-classifier's performance. The best model, C\,+\,VGG, reaches 0.674 macro F1, with an interval disjoint
-from those of bicubic and A0, the lowest LPIPS and 83.0\% agreement with predictions on real images.
-Its interval is also disjoint from that of the real images: a gap of about 0.13 remains.
+Every adversarial variant loses 1.6 to 2.5~dB of PSNR with respect to A0 and recovers far more of the
+classifier's performance. The best model, C+VGG, reaches 0.535 with ResNet-18 and 0.554 with
+DenseNet-121, the lowest LPIPS and 81.1\% agreement with predictions on real images: it recovers about
+80\% of the real-image macro F1, against 54\% for bicubic. Its interval remains disjoint from that of
+the real images.
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=\textwidth]{figures/fig7_metrics.png}
-\caption{Left: macro F1 of the frozen classifier (mean $\pm$ sd); dashed line, real images. Right: PSNR
-against macro F1}
+\includegraphics[width=\textwidth]{figures/v2/v2_f1_test128.png}
+\caption{Left: macro F1 of the two frozen classifiers (mean of three seeds, 95\% lesion-bootstrap
+interval; dashed lines, real images). Right: PSNR against macro F1}
 \label{fig:metrics}
 \end{figure}
 
-\ifqualitative
-\section{Qualitative results: before and after super-resolution}
-Fig.~\ref{fig:qual} compares, on test lesions, the 32~px input, bicubic interpolation, A0, the
-reference SRGAN, the improved variants and the real image, with $\times$4 zooms on the lesion border.
-Fig.~\ref{fig:err} shows luminance and contour error maps, and Fig.~\ref{fig:fail} failure cases.
+\section{Paired differences}
+Table~\ref{tab:deltas} and Fig.~\ref{fig:deltas} give the paired differences in macro F1. Every
+generator improves on bicubic interpolation with both classifiers, and every interval excludes zero.
+The gain of A0 is small ($+0.03$); the gains of the adversarial generators are five times larger
+($+0.14$ to $+0.18$), and their advantage over A0 is itself established ($+0.11$ to $+0.15$).
+
+\begin{table}[H]
+\centering\small
+\caption{Paired differences in macro F1 on the test split at 128~px (95\% lesion-bootstrap interval)}
+\label{tab:deltas}
+\setstretch{1.15}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+ & \multicolumn{2}{c}{vs bicubic} & \multicolumn{2}{c}{vs A0} \\
+\cmidrule(lr){2-3}\cmidrule(l){4-5}
+Method & ResNet-18 & DenseNet-121 & ResNet-18 & DenseNet-121 \\
+\midrule
+A0 & $+0.029$ [0.014, 0.044] & $+0.030$ [0.009, 0.053] & --- & --- \\
+A & $+0.146$ [0.113, 0.177] & $+0.112$ [0.072, 0.152] & $+0.117$ [0.083, 0.151] & $+0.082$ [0.029, 0.126] \\
+A + VGG & $+0.136$ [0.095, 0.174] & $+0.143$ [0.104, 0.185] & $+0.107$ [0.069, 0.144] & $+0.113$ [0.062, 0.161] \\
+C + VGG & $+0.177$ [0.135, 0.216] & $+0.163$ [0.113, 0.212] & $+0.147$ [0.105, 0.189] & $+0.133$ [0.077, 0.186] \\
+Selected C + VGG & $+0.161$ [0.125, 0.197] & $+0.148$ [0.114, 0.186] & $+0.131$ [0.097, 0.167] & $+0.118$ [0.076, 0.159] \\
+\bottomrule
+\end{tabular}}
+\end{table}
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=\textwidth]{figures/fig4_comparison_zoom.png}
-\caption{Before and after super-resolution on test images, with $\times$4 zooms on the lesion border}
+\includegraphics[width=0.8\textwidth]{figures/v2/v2_paired_deltas.png}
+\caption{Paired difference in macro F1 with bicubic interpolation, for both classifiers}
+\label{fig:deltas}
+\end{figure}
+
+\IfFileExists{figures/v2/v2_comparison_res128.png}{%
+\section{Qualitative results: before and after super-resolution}
+Fig.~\ref{fig:qual} compares, on test lesions, the 32~px input, bicubic interpolation, A0, A+VGG, the
+selected C+VGG and the real image, with $\times$4 zooms on the lesion border.
+\IfFileExists{figures/v2/v2_error_contours.png}{Fig.~\ref{fig:err} shows luminance and contour error
+maps.}{}
+\IfFileExists{figures/v2/v2_failures.png}{Fig.~\ref{fig:fail} shows failure cases: predictions changed by
+super-resolution and the strongest contour errors. Over the whole test split, super-resolution with the
+selected C+VGG turned 243 correct predictions into wrong ones and 93 wrong predictions into correct ones
+(majority vote of the three ResNet-18 seeds, compared with the prediction on the real image).}{}
+The adversarial reconstructions are sharper and their textures look realistic, but they are not the
+real textures: hair, pigment network and border detail are synthesised, and the error maps show that
+they differ from the real image almost everywhere along the edges. A sharper image is not evidence that
+real detail has been recovered.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figures/v2/v2_comparison_res128.png}
+\caption{Before and after super-resolution on test images at 32$\to$128~px, with $\times$4 zooms on the
+lesion border}
 \label{fig:qual}
 \end{figure}
-
+\IfFileExists{figures/v2/v2_error_contours.png}{%
 \begin{figure}[H]
 \centering
-\includegraphics[width=0.85\textwidth]{figures/fig5_error_maps.png}
+\includegraphics[width=0.85\textwidth]{figures/v2/v2_error_contours.png}
 \caption{Luminance error $|SR-HR|$ and contour error $|\nabla SR-\nabla HR|$}
 \label{fig:err}
-\end{figure}
-
+\end{figure}}{}
+\IfFileExists{figures/v2/v2_failures.png}{%
 \begin{figure}[H]
 \centering
-\includegraphics[width=0.75\textwidth]{figures/fig6_failures.png}
-\caption{Failure cases of C\,+\,VGG: predictions changed by super-resolution and strongest contour
-errors}
+\includegraphics[width=0.75\textwidth]{figures/v2/v2_failures.png}
+\caption{Failure cases of the selected C+VGG: predictions changed by super-resolution and strongest
+contour errors}
 \label{fig:fail}
-\end{figure}
-\fi
+\end{figure}}{}}{%
+\paragraph{Changed predictions.} Over the whole test split, super-resolution with the selected C+VGG
+turned 243 correct predictions into wrong ones and 93 wrong predictions into correct ones (majority
+vote of the three ResNet-18 seeds, compared with the prediction on the real image).}
 
 \section{Ablation studies}
+Each step below changes one factor (Table~\ref{tab:variants}).
 \begin{itemize}
-\item \textbf{Adversarial and perceptual losses (A0$\to$A\,+\,VGG).} Macro F1 rises by 0.175
-(0.452$\to$0.627) while PSNR falls by 2.7~dB and LPIPS is divided by 2.5: the largest single effect
-observed.
-\item \textbf{Channel attention (A\,+\,VGG$\to$B\,+\,VGG).} PSNR rises by 0.5~dB but macro F1 is
-unchanged (0.627 vs 0.620, overlapping intervals) and LPIPS is slightly worse.
-\item \textbf{Structure-preservation loss (B\,+\,VGG$\to$C\,+\,VGG).} Every image metric improves at
-once --- PSNR $+0.35$~dB, contour error 0.0533$\to$0.0505, LPIPS 0.098$\to$0.069 --- and macro F1 rises
-from 0.620 to 0.674. The intervals overlap only on [0.667, 0.692]: the gain is likely but not
-established at the 95\% level.
-\item \textbf{Perceptual loss (C$\to$C\,+\,VGG).} LPIPS clearly improves (non-overlapping intervals
-[0.074, 0.078] and [0.067, 0.071]); the effect on macro F1 (0.643$\to$0.674) is not conclusive.
+\item \textbf{Adversarial loss (A0$\to$A).} Macro F1 rises by $+0.117$ [0.083, 0.151] with ResNet-18 and
+$+0.082$ [0.029, 0.126] with DenseNet-121, while PSNR falls by 2.4~dB and LPIPS from 0.290 to 0.119:
+the largest and only clearly established effect.
+\item \textbf{Perceptual loss (A$\to$A+VGG).} LPIPS improves slightly (0.119$\to$0.115). The effect on
+utility is inconsistent: $-0.010$ with ResNet-18, $+0.030$ with DenseNet-121, both within the
+intervals. It is not established.
+\item \textbf{Structure loss and attention (A+VGG$\to$C+VGG).} Every image metric improves at once ---
+PSNR $+0.66$~dB, SSIM $+0.017$, contour error 0.0634$\to$0.0598, LPIPS 0.115$\to$0.089 --- and macro F1
+rises with both classifiers ($+0.040$ and $+0.021$). The intervals overlap, so the utility gain is likely
+but not established at the 95\% level; the gain in fidelity is consistent.
+\item \textbf{Perceptual weight (C+VGG$\to$selected C+VGG, $\lambda_v\div2$).} Slightly better PSNR and
+SSIM, slightly worse LPIPS and macro F1, all within noise: the calibration did not change the
+conclusions.
 \end{itemize}
 
+\section{Second classifier and second generator seed}
+DenseNet-121 ranks the methods in the same order as ResNet-18 (Table~\ref{tab:main}) and every
+difference to bicubic has the same sign and is established with both (Table~\ref{tab:deltas}); the
+conclusions do not depend on one evaluator. Retraining A0 with a second seed changes its macro F1 by
+$+0.003$ [$-0.003$, 0.010]. Retraining the selected C+VGG with a second seed gives 0.500 (ResNet-18) and
+0.540 (DenseNet-121) instead of 0.519 and 0.538: the variability due to the generator's training is
+about 0.02 for the GAN and negligible for the $L_1$ model, which is the same order as the differences
+between the adversarial variants. Differences of that size between GAN variants should not be
+interpreted.
+
 \section{Per-class behaviour}
-On bicubic images, recall collapses for dermatofibroma (0.00), benign keratosis (0.10) and basal cell
-carcinoma (0.28), whose recognition relies on texture, whereas nevi (0.84) and vascular lesions
-(0.89), recognisable by colour, are barely affected (Fig.~\ref{fig:perclass}). The adversarial variants
-restore the texture-dependent classes: with C\,+\,VGG, dermatofibroma recall reaches 0.68, and benign
-keratosis and basal cell carcinoma 0.61. Actinic keratosis behaves the other way (0.75 on bicubic vs
-0.69 on real images): blurred images are drawn towards this class, which inflates its recall. With 23
-dermatofibroma and 29 vascular test images, these recalls remain uncertain.
+On bicubic images, recall collapses for dermatofibroma (0.00), benign keratosis (0.08), basal cell
+carcinoma (0.12) and melanoma (0.22), whose recognition relies on texture and borders, whereas nevi
+(0.92) and vascular lesions (0.70), recognisable by colour, are barely affected (Fig.~\ref{fig:perclass}).
+The adversarial generators restore the texture-dependent classes: with C+VGG, melanoma recall rises to
+0.53, benign keratosis to 0.41 and basal cell carcinoma to 0.37 (0.62, 0.65 and 0.76 on real images).
+Dermatofibroma, with 11 test images, remains too small to conclude. Actinic keratosis behaves the other
+way with A0 (0.73 vs 0.55 on real images): smooth images are drawn towards this class, which inflates
+its recall.
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=0.9\textwidth]{figures/fig8_per_class_recall.png}
-\caption{Per-class recall of the frozen classifier (mean of three seeds)}
+\includegraphics[width=0.92\textwidth]{figures/v2/v2_per_class.png}
+\caption{Per-class recall of the frozen ResNet-18 at 128~px (mean of three seeds; $n$ = test images)}
 \label{fig:perclass}
 \end{figure}
 
 \section{Robustness to blur and noise}
-With blurred and noisy inputs (Table~\ref{tab:robust}), both generators gain about 2~dB of PSNR over
-bicubic but neither helps the classifier: macro F1 falls slightly below bicubic and dermatofibroma
-recall stays near zero. This is a negative result, reported as such.
+Fig.~\ref{fig:sev} and Table~\ref{tab:robust} show the effect of the three pre-defined severities. The
+generators were trained on bicubic inputs and applied unchanged; in addition, A0 and the selected C+VGG
+were retrained on the moderate degradation.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figures/v2/v2_severity.png}
+\caption{Macro F1 (ResNet-18) and LPIPS against the severity of the simulated degradation (models
+trained on bicubic inputs; black markers: models retrained on moderate inputs)}
+\label{fig:sev}
+\end{figure}
 
 \begin{table}[H]
 \centering\small
-\caption{Test results on blur + noise inputs (models trained on inputs of the same kind)}
+\caption{Test macro F1 (ResNet-18, 95\% lesion CI) by degradation severity, and paired difference with
+bicubic on the same input}
 \label{tab:robust}
-\setstretch{1.1}
+\setstretch{1.15}
+\setlength{\tabcolsep}{4pt}
+\resizebox{\textwidth}{!}{%
 \begin{tabular}{@{}lcccc@{}}
 \toprule
-Method & PSNR$\uparrow$ & LPIPS$\downarrow$ & Macro F1$\uparrow$ [95\% CI] & Agreement$\uparrow$ \\
+Method & None & Mild & Moderate & Severe \\
 \midrule
-Bicubic & 32.52 & 0.359 & 0.427 $\pm$ 0.040 [0.431, 0.501] & 67.1\% \\
-A0 ($L_1$) & 34.50 & 0.292 & 0.387 $\pm$ 0.038 [0.379, 0.432] & 68.0\% \\
-C + VGG & 34.42 & 0.248 & 0.385 $\pm$ 0.011 [0.371, 0.428] & 67.8\% \\
+Bicubic & 0.359 & 0.378 & 0.382 & 0.292 \\
+A0 & 0.388 & 0.406 & 0.388 & 0.286 \\
+A & 0.505 & 0.512 & 0.505 & 0.323 \\
+C + VGG & 0.535 & 0.520 & 0.453 & 0.170 \\
+Selected C + VGG & 0.519 & 0.506 & 0.429 & 0.182 \\
+\midrule
+Selected C+VGG $-$ bicubic & $+0.161$ [0.125, 0.197] & $+0.128$ [0.096, 0.159] & $+0.047$ [$-0.004$, 0.095] & $-0.110$ [$-0.141$, $-0.077$] \\
+\midrule
+A0 retrained on moderate & --- & --- & 0.320 & --- \\
+Selected C+VGG retrained on moderate & --- & --- & 0.465 & --- \\
 \bottomrule
-\end{tabular}
+\end{tabular}}
 \end{table}
 
+Mild degradation changes little. Under moderate degradation the gain of the adversarial models
+shrinks and is no longer established for the selected C+VGG with ResNet-18 (it remains with
+DenseNet-121: $+0.057$ [0.019, 0.100]). Under severe degradation, the models with the structure loss
+\emph{collapse} below bicubic ($-0.11$, interval excluding zero): they turn noise into confident edges
+and textures, the classifier's predictions shift to melanoma and basal cell carcinoma, and agreement
+with real-image predictions falls to 28\%. The plain SRGAN (A) degrades more gracefully. Retraining on
+the moderate degradation helps the GAN (0.465 instead of 0.429 on moderate inputs, LPIPS 0.132 instead
+of 0.218) but not A0, whose output after retraining is smoother and less useful (0.320) despite a
+higher PSNR (33.40~dB). The gain from super-resolution is therefore limited to inputs whose degradation
+resembles the training degradation.
+
+\section{Other resolutions}
+Table~\ref{tab:res} compares bicubic interpolation, A0 and the selected C+VGG at the three
+resolutions, each with its own frozen classifier trained on real images of the same size.
+
+\begin{table}[H]
+\centering\small
+\caption{Test results at the three resolutions (ResNet-18; macro F1 with 95\% lesion CI)}
+\label{tab:res}
+\setstretch{1.15}
+\setlength{\tabcolsep}{4pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}llccc@{}}
+\toprule
+Input$\to$output & Method & PSNR & LPIPS & Macro F1 [95\% CI] \\
+\midrule
+32$\to$128 & Real HR / Bicubic / A0 & --- / 34.99 / 35.06 & --- / 0.329 / 0.290 & 0.660 / 0.359 / 0.388 \\
+ & Selected C+VGG & 33.42 & 0.095 & 0.519 [0.478, 0.556] \\
+\midrule
+48$\to$192 & Real HR / Bicubic / A0 & --- / 35.55 / 35.59 & --- / 0.344 / 0.304 & 0.716 / 0.292 / 0.321 \\
+ & Selected C+VGG & 34.20 & 0.121 & 0.505 [0.457, 0.550] \\
+\midrule
+64$\to$256 & Real HR / Bicubic / A0 & --- / 35.93 / 35.93 & --- / 0.348 / 0.307 & 0.713 / 0.182 / 0.224 \\
+ & Selected C+VGG & 34.75 & 0.134 & 0.523 [0.476, 0.579] \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figures/v2/v2_resolution.png}
+\caption{Share of the real-image macro F1 recovered, and LPIPS, at the three resolutions}
+\label{fig:res}
+\end{figure}
+
+At larger sizes the bicubic images become even less useful to a classifier trained on real images of
+the same size (0.359$\to$0.182), because that classifier relies on finer texture that a $\times$4
+interpolation cannot provide; A0 follows the same trend. The selected C+VGG keeps a stable macro F1
+(0.52, 0.50, 0.52), so its advantage over bicubic grows from $+0.16$ to $+0.21$ and $+0.34$
+(Fig.~\ref{fig:res}).
+\IfFileExists{figures/v2/v2_comparison_res256.png}{Fig.~\ref{fig:qual256} shows reconstructions at
+64$\to$256~px.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figures/v2/v2_comparison_res256.png}
+\caption{Before and after super-resolution at 64$\to$256~px}
+\label{fig:qual256}
+\end{figure}}{}
+
 \section{Inference cost}
-The generators take 2.6 to 3.0~ms per image on a T4 (batch 64), against 0.8~ms for bicubic
-interpolation. Channel attention adds 0.6\% of parameters and about 0.2~ms per image.
+The generators take about 2.8~ms per 128~px image on a T4, against 0.75~ms for bicubic interpolation.
+Channel attention adds 0.6\% of parameters (1.559 vs 1.549 million).
 
 \chapconclusion
-The experiments show a clear separation between pixel fidelity and usefulness. The two methods with
-the best PSNR leave the classifier at about half of its real-image performance, while the adversarial
-generators, with a lower PSNR, recover most of it; the best model combines the adversarial, perceptual
-and structure-preservation losses. The next chapter interprets these results and their limits.
+With leakage removed and the protocol frozen, the experiments confirm a clear separation between pixel
+fidelity and usefulness. The two methods with the best PSNR leave the classifiers at about half of
+their real-image performance, while the adversarial generators, with a lower PSNR, recover about 80\%
+of it, with both classifiers and at every resolution. The gain is fragile: it disappears when the input
+is degraded more than during training. The next chapter interprets these results and their limits.
 
 % ====================================================================== CH 4
 \chapter{Description and Discussion}\label{ch:disc}
@@ -860,49 +1112,65 @@ and structure-preservation losses. The next chapter interprets these results and
 
 \chapintro
 This chapter interprets the results of Chapter~\ref{ch:exp}: why pixel fidelity and utility diverge,
-what the generator really recovers, what each component brings, and the limits and ethical aspects of
-the work.
+what the generator really recovers, what each component brings, what changed with the corrected
+protocol, and the limits and ethical aspects of the work.
 
 \section{Pixel fidelity versus usefulness}
 The results reproduce the perception--distortion trade-off~\cite{blau2018} in a setting where the
 outcome matters. Bicubic interpolation and the $L_1$ generator predict the average of all plausible
 high-resolution images: their outputs are close to the target pixel by pixel, which PSNR rewards, but
-they are smooth, and a classifier trained on real, textured images cannot use them. The adversarial
+they are smooth, and classifiers trained on real, textured images cannot use them. The adversarial
 generators give up pixel accuracy to produce textures that, although not identical to the originals,
-carry the statistics the classifier relies on. Had the model been selected by PSNR, as is common in
-SR, the least useful model would have been chosen.
+carry the statistics the classifiers rely on. Had the models been selected by PSNR, as is common in SR,
+the least useful model would have been chosen.
 
 \section{What the generator really recovers}
-The recovered utility must not be mistaken for recovered information. The classifier was trained on
-real images and is applied, frozen, to images from a different distribution: part of the drop on
-reconstructions is a domain shift rather than a loss of content, and part of the GAN gain may come
-from making images look more like real ones rather than more correct. Two observations support this
-caution: 17\% of the predictions still differ between C\,+\,VGG and the real images, and every method
-fails on blurred inputs, where the faint texture exploited in the bicubic setting is destroyed. A
-generator cannot add evidence that is absent from its input.
+The recovered utility must not be mistaken for recovered information. A sharper image is not evidence
+that the real details have been restored: the textures and borders of the adversarial reconstructions
+are synthesised from what is typical of the training images. The classifiers were trained on real
+images and are applied, frozen, to images of a different distribution; part of the drop on
+reconstructions is a domain shift rather than a loss of content, and part of the GAN gain may come from
+making images look more like real ones rather than more correct. Three observations support this
+caution: one prediction in five still differs between the best reconstruction and the real image; super-resolution
+also turns correct predictions into wrong ones (243 cases against 93 corrections with the selected
+C+VGG); and under severe degradation the generators with the structure loss produce confident but
+misleading edges that push the classifier below bicubic. A generator cannot add evidence that is absent
+from its input.
 
 \section{Contribution of each component}
 \begin{itemize}
-\item The \textbf{adversarial loss} is the decisive component: it brings the largest gain in utility.
-\item \textbf{Channel attention} did not help at this resolution and budget; adding capacity is not
-what the problem needs.
-\item The \textbf{structure-preservation loss} is the only component that improved fidelity and
-utility together, which suggests that constraining edges is the most promising direction.
-\item The \textbf{perceptual loss} improves perceptual similarity (LPIPS) clearly; its effect on
-utility is not established.
+\item The \textbf{adversarial loss} is the decisive component: it brings the largest and only
+clearly established gain in utility, with both classifiers.
+\item The \textbf{perceptual loss} slightly improves LPIPS; its effect on utility is inconsistent
+between the two classifiers and not established.
+\item The \textbf{structure-preservation loss with attention} improves every fidelity metric of the GAN
+and, consistently across classifiers, its utility, but the utility gain stays within the intervals and
+within the variability between generator seeds. It also makes the model more fragile on severely
+degraded inputs.
+\item The \textbf{calibration} of the loss weights did not find a configuration that clearly improves on
+the reference weights.
 \end{itemize}
+
+\section{Effect of the corrected protocol}
+The lesion-level split lowered every absolute score: the macro F1 on real images fell from 0.803 in the
+first version to 0.660, bicubic from 0.413 to 0.359 and the best GAN from 0.674 to 0.535. Part of the
+first-version scores came from photographs of training lesions seen again at test time. The
+\emph{ranking} of the methods and the main conclusion --- adversarial generators restore much more
+utility than pixel-loss methods --- survive the correction, and are now supported by paired
+lesion-level intervals, a second classifier and a second generator seed.
 
 \section{Limitations}
 \begin{itemize}
-\item \textbf{Lesion leakage:} the official DermaMNIST splits are not lesion-disjoint; 886 test images
-share a lesion with the training set~\cite{abhishek2025}. Absolute scores may be optimistic, but all
-methods share the same test set.
-\item \textbf{One seed per generator:} the variation reported concerns the classifier only.
-\item \textbf{Incomplete ablation:} variants A and B were evaluated only with the VGG loss.
-\item \textbf{Simulated degradation:} the inputs are computed from images that are themselves
-downsampled from the HAM10000 originals.
-\item \textbf{Memorisation:} nearest-neighbour distances to training images were not measured.
-\item \textbf{Small rare classes:} 23 dermatofibroma and 29 vascular test images.
+\item \textbf{Simulated degradation:} bicubic downsampling and Gaussian blur and noise are controlled
+stress tests, not real low-resolution acquisitions or real camera defects.
+\item \textbf{Classifier as instrument:} utility is measured by classifiers trained on real images and
+frozen; it says what the reconstructions preserve for these models, not for a dermatologist.
+\item \textbf{Two generator seeds only, for A0 and the selected model;} the other variants have one.
+\item \textbf{Calibration at half budget:} the screening was noisy and a full-budget calibration might
+rank the weights differently.
+\item \textbf{Small rare classes:} 11 dermatofibroma and 22 vascular test images.
+\item \textbf{Memorisation:} nearest-neighbour distances between reconstructions and training images
+were not measured.
 \end{itemize}
 
 \section{Ethical considerations}
@@ -912,34 +1180,38 @@ The data are used under a non-commercial licence, and HAM10000 under-represents 
 the results do not transfer to every population.
 
 \section{Perspectives}
-Future work should use lesion-disjoint splits, train each generator with several seeds, evaluate the
-adversarial loss without the perceptual term for every variant, test real low-resolution
-acquisitions, and explore stronger structure constraints, such as gradient-guided SR~\cite{ma2020}.
+Future work should test real low-resolution acquisitions instead of simulated ones, train every
+generator with several seeds, calibrate the loss weights at the full budget, train the generators on a
+mixture of degradations so that they do not collapse on unseen ones, and explore stronger structure
+constraints such as gradient-guided SR~\cite{ma2020}.
 
 \chapconclusion
-Super-resolution can restore much of what a classifier needs, but not all, and not from inputs where
-the information is destroyed. The useful question is not how sharp an image is, but what decision it
-leads to.
+Super-resolution can restore much of what a classifier needs, but not all, and not from inputs that
+are more degraded than the training data. The useful question is not how sharp an image is, but what
+decision it leads to.
 
 % ------------------------------------------------------- General conclusion
 \unnumberedchapter{General Conclusion}
 
-This project set out to reconstruct 128~px skin-lesion images from 32~px inputs with generative
-models, and to measure whether the reconstructions remain useful. We built a reproducible pipeline,
-trained four SRGAN-family generators from scratch under the same budget, and evaluated them on image
-quality, stability of lesion features and the performance of a frozen classifier.
+This project set out to reconstruct skin-lesion images from four times smaller inputs with generative
+models, and to measure whether the reconstructions remain useful. After the review of a first version,
+we rebuilt the study on lesion-level splits of the original HAM10000 images, retrained every model, chose
+every setting on validation, froze the protocol and read the test split once.
 
-Reducing images to 32~px halves the macro F1 of a classifier trained on real images, and neither
+Reducing images to 32~px almost halves the macro F1 of a classifier trained on real images, and neither
 bicubic interpolation nor an $L_1$-trained generator restores it, despite having the best PSNR. SRGAN
-generators trained with adversarial, perceptual and structure-preservation losses recover most of the
-loss --- macro F1 0.674 against 0.413 --- with a lower PSNR, a better LPIPS and higher agreement with
-predictions on real images. Channel attention brought no benefit, and no method helped when the input
-was also blurred and noisy.
+generators recover most of the loss --- up to 0.535 against 0.359, about 80\% of the real-image score ---
+with a lower PSNR, a better LPIPS and higher agreement with predictions on real images. The result holds
+for two classifiers and at three resolutions, where the advantage grows with image size. The
+adversarial loss is the decisive component; the perceptual and structure losses improve image quality
+but their effect on utility is within the noise. The gain disappears, and even reverses, when the input
+is more degraded than in training.
 
 The main lesson is methodological: super-resolution for medical images must be evaluated on the task
-it serves, not on PSNR alone, and its outputs must never be mistaken for observations. Beyond its
-results, the project gave us hands-on experience of training GANs on limited GPU resources, of
-designing fair comparisons and ablations, and of reporting uncertainty honestly.
+it serves, on lesion-disjoint data, with paired uncertainty, and not on PSNR alone; and its outputs
+must never be mistaken for observations. The review itself was the most instructive part of the
+project: it showed how a split made per image can inflate every score, and how much a protocol fixed in
+advance changes what can honestly be claimed.
 
 % ================================================================= references
 \begin{thebibliography}{99}
@@ -955,6 +1227,7 @@ designing fair comparisons and ablations, and of reporting uncertainty honestly.
 \bibitem{he2015} K.~He, X.~Zhang, S.~Ren, and J.~Sun, ``Delving deep into rectifiers: Surpassing human-level performance on ImageNet classification,'' in \emph{Proc. IEEE ICCV}, 2015.
 \bibitem{he2016} K.~He, X.~Zhang, S.~Ren, and J.~Sun, ``Deep residual learning for image recognition,'' in \emph{Proc. IEEE CVPR}, 2016.
 \bibitem{hu2018} J.~Hu, L.~Shen, and G.~Sun, ``Squeeze-and-excitation networks,'' in \emph{Proc. IEEE/CVF CVPR}, 2018.
+\bibitem{huang2017} G.~Huang, Z.~Liu, L.~van der Maaten, and K.~Q.~Weinberger, ``Densely connected convolutional networks,'' in \emph{Proc. IEEE CVPR}, 2017.
 \bibitem{johnson2016} J.~Johnson, A.~Alahi, and L.~Fei-Fei, ``Perceptual losses for real-time style transfer and super-resolution,'' in \emph{Proc. ECCV}, 2016.
 \bibitem{kingma2015} D.~P.~Kingma and J.~Ba, ``Adam: A method for stochastic optimization,'' in \emph{Proc. ICLR}, 2015.
 \bibitem{ledig2017} C.~Ledig \emph{et al.}, ``Photo-realistic single image super-resolution using a generative adversarial network,'' in \emph{Proc. IEEE CVPR}, 2017.
@@ -982,64 +1255,101 @@ designing fair comparisons and ablations, and of reporting uncertainty honestly.
 \chapter{Git Repository}\label{app:git}
 The complete project is public at \textbf{\url{https://github.com/salivx/medsuperres-gen}}. The group's
 own work is identifiable in the commit history, and every result in this report can be traced to a file
-of the repository.
+of the repository. The run reported here used commit \texttt{eceab85}.
 
 {\setstretch{1.05}\footnotesize
 \begin{verbatim}
 src/
-  prepare_data.py       download DermaMNIST 128, freeze splits, build 32 px inputs
-  train_classifier.py   frozen ResNet-18 evaluator (3 seeds)
+  prepare_ham.py        lesion split + leakage check, crops, 3 sizes, severities
+  train_classifier.py   frozen ResNet-18 / DenseNet-121, 3 seeds, any size
   models.py             generator, SE attention, discriminator
   losses.py             SSIM, PSNR, Sobel and VGG losses
-  train_sr.py           train A0/A/B/C (+/- VGG, bicubic or blur+noise), resumable
-  evaluate.py           PSNR, SSIM, LPIPS, contour, Dice, macro F1, bootstrap CIs
-  make_figures.py       before/after comparisons, error maps, failures, plots
-notebooks/              MedSuperRes_pipeline.ipynb: end-to-end on a Kaggle T4
-splits/                 frozen split lists (SHA-1 per image), class counts
-results/                metrics, per-class recall, training histories, configs
-kaggle/                 exact cells run on Kaggle
+  train_sr.py           A0/A/C (+/- VGG), patches, GPU probe mode, resumable
+  plan_from_probe.py    training plan from the GPU probes (fixed rule)
+  select_on_val.py      loss-weight selection on validation (mean-rank rule)
+  freeze_protocol.py    freezes commit, split hashes, selection, weights
+  evaluate.py           metrics, paired lesion bootstrap, test only after freeze
+  run_pipeline.py       whole protocol on 2 GPUs with a 12-hour time guard
+  make_figures_v2.py    comparisons, error maps, failures, plots
+  evaluate_v1.py        first version (official split), kept for traceability
+kaggle/v2/              Kaggle cell and stage scripts
+splits/v2/              frozen split lists (image, lesion, label), leakage check
 report/                 this report (LaTeX), data card, project sheet
 \end{verbatim}}
 
-The source images are not redistributed (licence CC BY-NC~4.0): \texttt{prepare\_data.py} downloads and
-rebuilds them, and the SHA-1 hashes of the split files prove that a reproduction uses the same images.
-The generator and discriminator follow the starter code authorised by the project brief
-(\url{https://github.com/leftthomas/SRGAN}), rewritten and extended.
+The source images are not redistributed (licence CC BY-NC~4.0): \texttt{prepare\_ham.py} rebuilds every
+input from the HAM10000 originals. The generator and discriminator follow the starter code authorised
+by the project brief (\url{https://github.com/leftthomas/SRGAN}), rewritten and extended.
 
-\chapter{Jupyter Notebook}\label{app:notebook}
-The notebook \texttt{notebooks/MedSuperRes\_pipeline.ipynb} runs the whole project on Kaggle (GPU T4,
-Internet on). A \texttt{QUICK} flag runs a short smoke test; otherwise it reproduces this report in
-about five hours of GPU time.
+\chapter{Kaggle Notebook and Pipeline}\label{app:notebook}
+The Kaggle notebook has a single cell, which clones the repository and runs the protocol; it needs the
+\emph{GPU T4 $\times$2} accelerator, Internet on, and the HAM10000 dataset attached as an input.
+
+{\setstretch{1.05}\footnotesize
+\begin{verbatim}
+STAGE = "A"
+%cd /kaggle/working
+!rm -rf medsuperres-gen
+!git clone -q https://github.com/salivx/medsuperres-gen.git
+%cd /kaggle/working/medsuperres-gen
+!bash kaggle/v2/stage{STAGE}.sh
+\end{verbatim}}
 
 \begin{table}[H]
 \centering\small
-\caption{Sections of the notebook}
+\caption{Steps of the pipeline run by the notebook}
 \label{tab:notebook}
 \setstretch{1.1}
 \begin{tabularx}{\textwidth}{@{}p{0.6cm}p{4.2cm}X@{}}
 \toprule
-\# & Section & Content \\
+\# & Step & Content \\
 \midrule
-0 & Environment & Clones the repository, installs MedMNIST and LPIPS, prints Python, PyTorch and GPU versions \\
-1 & Data preparation & Downloads DermaMNIST, freezes the splits, checks them against the repository, shows the dataset before and after degradation \\
-2 & Evaluation classifier & Trains the frozen ResNet-18 with three seeds \\
-3 & Generators & Trains A0, A, B, C with and without VGG, and on blur + noise inputs \\
-4 & Evaluation & Computes every metric on the test set and shows the results table \\
-5 & Figures & Before/after super-resolution with zooms, error maps, failure cases; interactive before/after on any test image \\
-6 & Training curves & Validation PSNR per epoch \\
-7 & Deliverables & Saves generator weights and super-resolved test images with metadata \\
+1 & Environment & Prints GPU, PyTorch and torchvision versions \\
+2 & Data & Lesion-level split, leakage check, crops and inputs at 3 sizes and 4 settings \\
+3 & GPU probes & 60 updates + short validation per setting; training plan \\
+4 & Classifiers & ResNet-18 and DenseNet-121, 3 seeds, at 128, 192 and 256~px \\
+5 & Generators & A0, A, A+VGG, C+VGG; calibration screening; selected model; moderate inputs; second seeds; 192 and 256~px \\
+6 & Validation & Calibration table, selection, validation tables \\
+7 & Freeze and test & Protocol frozen, then single evaluation of the test split \\
+8 & Figures & Comparisons, error maps, failures, metric plots \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\chapter{Response to the Review}\label{app:review}
+Table~\ref{tab:review} maps each remark of the review of the first version to the change made.
+
+\begin{table}[H]
+\centering\small
+\caption{Remarks of the review and corresponding changes}
+\label{tab:review}
+\setstretch{1.1}
+\begin{tabularx}{\textwidth}{@{}p{5.0cm}X@{}}
+\toprule
+Remark & Change \\
+\midrule
+Lesion leakage between splits (886 test images) & Splits rebuilt from \texttt{lesion\_id}; zero intersection checked before training (Section~\ref{sec:split}); every model retrained from scratch; no first-version number reused \\
+Inconsistent statistics (seed mean vs ensemble interval) & One estimator (mean over seeds) with its own lesion-level bootstrap interval; paired differences; seed spread reported separately \\
+Simulated degradations, role of the classifier, sharpness vs real detail & Stated in the Introduction, Chapter~\ref{ch:arch} and Chapter~\ref{ch:disc} \\
+Higher resolutions & 48$\to$192 and 64$\to$256~px from undistorted crops of the originals, classifier per size, comparison at equal size \\
+GPU calibration before training & 60-update probes with memory, time per update and estimated total; plan derived by a fixed rule (Table~\ref{tab:probe}) \\
+Bicubic, A0, A, A+VGG, C+VGG on the same split & All trained with the same seed and budget (Table~\ref{tab:main}) \\
+Loss weights one factor at a time & VGG, Sobel and SSIM weights at $\times$0.5 and $\times$2, selected on validation (Section~\ref{sec:calib}) \\
+Pre-defined degradation severities & Mild, moderate and severe fixed before any experiment; models compared with bicubic at each level \\
+Second classifier and second generator seed & DenseNet-121 (3 seeds) at every size; second seed for A0 and the selected model \\
+Test read only after freezing the protocol & \texttt{protocol\_frozen.json} written before the single test evaluation \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
 \chapter{Contributions and Use of AI Tools}\label{app:contrib}
-\textbf{Wiam Talbi Alami Idrissi} led the data study: analysis of DermaMNIST and of its class
-imbalance, definition and freezing of the splits, design of the degradations, the data card and its
-figures, and the review of related work.
+\textbf{Wiam Talbi Alami Idrissi} led the data study: analysis of HAM10000 and of its class imbalance,
+the lesion-level split and its verification, the design of the degradation severities, the data card
+and its figures, and the review of related work.
 
 \textbf{Salma Elfataoui} led the modelling and experiments: the repository and training pipeline, the
-generator variants and losses, the training runs on Kaggle, and the evaluation scripts and result
-figures.
+generator variants and losses, the GPU calibration and the training runs on Kaggle, and the evaluation
+scripts and result figures.
 
 Both authors designed the evaluation protocol together, analysed the results, and wrote the report and
 the presentation. As required by the course rules, the use of a generative AI assistant (Claude,
