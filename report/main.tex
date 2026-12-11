@@ -813,8 +813,10 @@ Selected C+VGG & 64.7 & Selected C+VGG, 192 / 256~px & 64.3 / 70.9 \\
 \IfFileExists{figures/v2/v2_training_curves.png}{%
 \section{Training behaviour}\label{sec:training}
 Fig.~\ref{fig:curves} shows the validation PSNR and the discriminator loss during training; the dotted
-line marks the end of the $L_1$ warm-up, when the discriminator is switched on. The PSNR of every GAN
-variant drops at that point and settles below that of A0, which keeps improving: the adversarial loss
+line marks the end of the $L_1$ warm-up, when the discriminator is switched on. All models reach about
+33.8~dB during the warm-up; the PSNR of every GAN variant then drops and oscillates between 32 and
+34.5~dB, while A0 keeps improving to 35.1~dB. The discriminator loss stays below its chance level
+($2\ln 2\approx1.39$) without collapsing to zero for long: the adversarial loss
 trades pixel fidelity for texture from the moment it is activated. Because PSNR favours blurry outputs,
 the evaluated weights are those of the last epoch, not the epoch with the best validation PSNR.
 
@@ -921,13 +923,16 @@ super-resolution and the strongest contour errors. Over the whole test split, su
 selected C+VGG turned 243 correct predictions into wrong ones and 93 wrong predictions into correct ones
 (majority vote of the three ResNet-18 seeds, compared with the prediction on the real image).}{}
 The adversarial reconstructions are sharper and their textures look realistic, but they are not the
-real textures: hair, pigment network and border detail are synthesised, and the error maps show that
-they differ from the real image almost everywhere along the edges. A sharper image is not evidence that
-real detail has been recovered.
+real textures. In the dermatofibroma of Fig.~\ref{fig:qual} the small white dots of the real image are
+absent from every reconstruction; at 256~px (Fig.~\ref{fig:qual256}) the GAN draws hair-like strokes
+on the nevus that do not follow the real hairs. The error maps show that the GAN outputs differ from the
+real image along the edges at least as much as bicubic does, and the failure cases include benign
+keratoses that super-resolution turns into melanoma. A sharper image is not evidence that real detail
+has been recovered.
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=\textwidth]{figures/v2/v2_comparison_res128.png}
+\includegraphics[width=0.82\textwidth]{figures/v2/v2_comparison_res128.png}
 \caption{Before and after super-resolution on test images at 32$\to$128~px, with $\times$4 zooms on the
 lesion border}
 \label{fig:qual}
@@ -942,7 +947,7 @@ lesion border}
 \IfFileExists{figures/v2/v2_failures.png}{%
 \begin{figure}[H]
 \centering
-\includegraphics[width=0.75\textwidth]{figures/v2/v2_failures.png}
+\includegraphics[width=0.68\textwidth]{figures/v2/v2_failures.png}
 \caption{Failure cases of the selected C+VGG: predictions changed by super-resolution and strongest
 contour errors}
 \label{fig:fail}
@@ -1090,7 +1095,7 @@ interpolation cannot provide; A0 follows the same trend. The selected C+VGG keep
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=\textwidth]{figures/v2/v2_comparison_res256.png}
+\includegraphics[width=0.7\textwidth]{figures/v2/v2_comparison_res256.png}
 \caption{Before and after super-resolution at 64$\to$256~px}
 \label{fig:qual256}
 \end{figure}}{}
