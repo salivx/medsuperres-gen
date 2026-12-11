@@ -103,7 +103,7 @@ At 128~px the classifier reaches a macro F1 of 0.660 on real images and 0.359 on
 $L_1$ generator adds only $+0.029$ [0.014, 0.044], whereas the adversarial generators add between
 $+0.14$ and $+0.18$; the best model, C+VGG, reaches 0.535 [0.485, 0.580] with the best LPIPS (0.089)
 and 81\% agreement with predictions on real images, while losing 1.7~dB of PSNR. The gain holds for
-both classifiers and grows with resolution (+0.34 at 256~px). It disappears, and even reverses, on
+both classifiers and at three resolutions, where it tends to grow with image size. It disappears, and even reverses, on
 severely degraded inputs. Pixel fidelity and task utility therefore diverge, and the reconstructions
 must not be used as diagnostic evidence.
 
@@ -132,8 +132,8 @@ appariés au niveau de la lésion.
 bicubiques. Le générateur $L_1$ n'apporte que $+0{,}029$ [0,014 ; 0,044], alors que les générateurs
 adversariaux apportent entre $+0{,}14$ et $+0{,}18$ ; le meilleur modèle, C+VGG, atteint 0,535
 [0,485 ; 0,580], le meilleur LPIPS (0,089) et 81~\% d'accord avec les prédictions sur les images
-réelles, au prix de 1,7~dB de PSNR. Le gain se retrouve avec les deux classifieurs et augmente avec la
-résolution (+0,34 à 256~px). Il disparaît, et s'inverse même, sur les entrées fortement dégradées. La
+réelles, au prix de 1,7~dB de PSNR. Le gain se retrouve avec les deux classifieurs et aux trois résolutions,
+où il tend à augmenter avec la taille de l'image. Il disparaît, et s'inverse même, sur les entrées fortement dégradées. La
 fidélité au pixel et l'utilité divergent donc, et les reconstructions ne doivent pas servir de preuve
 diagnostique.
 
@@ -1104,23 +1104,29 @@ resolutions, each with its own frozen classifier trained on real images of the s
 
 \begin{table}[H]
 \centering\small
-\caption{Test results at the three resolutions (ResNet-18; macro F1 with 95\% lesion CI)}
+\caption{Test results at the three resolutions (macro F1, mean of three seeds, of the classifier of each
+size; paired difference with bicubic and 95\% lesion-bootstrap interval)}
 \label{tab:res}
 \setstretch{1.15}
-\setlength{\tabcolsep}{4pt}
 \resizebox{\textwidth}{!}{%
-\begin{tabular}{@{}llccc@{}}
+\begin{tabular}{@{}llccccc@{}}
 \toprule
-Input$\to$output & Method & PSNR & LPIPS & Macro F1 [95\% CI] \\
+Input$\to$output & Method & PSNR & LPIPS & F1 ResNet-18 & F1 DenseNet-121 & $\Delta$F1 vs bicubic (ResNet / DenseNet) \\
 \midrule
-32$\to$128 & Real HR / Bicubic / A0 & --- / 34.99 / 35.06 & --- / 0.329 / 0.290 & 0.660 / 0.359 / 0.388 \\
- & Selected C+VGG & 33.42 & 0.095 & 0.519 [0.478, 0.556] \\
+32$\to$128 & Real HR & --- & --- & 0.660 & 0.707 & \\
+ & Bicubic & 34.99 & 0.329 & 0.359 & 0.391 & \\
+ & A0 & 35.06 & 0.290 & 0.388 & 0.421 & $+0.029$ [0.014, 0.044] / $+0.030$ [0.009, 0.053] \\
+ & Selected C+VGG & 33.42 & 0.095 & 0.519 & 0.538 & $+0.161$ [0.125, 0.197] / $+0.148$ [0.114, 0.186] \\
 \midrule
-48$\to$192 & Real HR / Bicubic / A0 & --- / 35.55 / 35.59 & --- / 0.344 / 0.304 & 0.716 / 0.292 / 0.321 \\
- & Selected C+VGG & 34.20 & 0.121 & 0.505 [0.457, 0.550] \\
+48$\to$192 & Real HR & --- & --- & 0.716 & 0.717 & \\
+ & Bicubic & 35.55 & 0.344 & 0.292 & 0.305 & \\
+ & A0 & 35.59 & 0.304 & 0.321 & 0.350 & $+0.028$ [0.013, 0.045] / $+0.045$ [0.026, 0.067] \\
+ & Selected C+VGG & 34.20 & 0.121 & 0.505 & 0.479 & $+0.212$ [0.167, 0.260] / $+0.174$ [0.140, 0.205] \\
 \midrule
-64$\to$256 & Real HR / Bicubic / A0 & --- / 35.93 / 35.93 & --- / 0.348 / 0.307 & 0.713 / 0.182 / 0.224 \\
- & Selected C+VGG & 34.75 & 0.134 & 0.523 [0.476, 0.579] \\
+64$\to$256 & Real HR & --- & --- & 0.713 & 0.747 & \\
+ & Bicubic & 35.93 & 0.348 & 0.182 & 0.301 & \\
+ & A0 & 35.93 & 0.307 & 0.224 & 0.318 & $+0.041$ [0.019, 0.065] / $+0.017$ [0.003, 0.031] \\
+ & Selected C+VGG & 34.75 & 0.134 & 0.523 & 0.499 & $+0.341$ [0.289, 0.399] / $+0.199$ [0.153, 0.255] \\
 \bottomrule
 \end{tabular}}
 \end{table}
@@ -1132,11 +1138,12 @@ Input$\to$output & Method & PSNR & LPIPS & Macro F1 [95\% CI] \\
 \label{fig:res}
 \end{figure}
 
-At larger sizes the bicubic images become even less useful to a classifier trained on real images of
-the same size (0.359$\to$0.182), because that classifier relies on finer texture that a $\times$4
-interpolation cannot provide; A0 follows the same trend. The selected C+VGG keeps a stable macro F1
-(0.52, 0.50, 0.52), so its advantage over bicubic grows from $+0.16$ to $+0.21$ and $+0.34$
-(Fig.~\ref{fig:res}). The choice of the main resolution was made on validation, as a compromise
+At every size, A0 brings a small but established gain and the selected C+VGG a large one, with both
+classifiers. With ResNet-18, bicubic images become much less useful at larger sizes (0.359$\to$0.182)
+while the GAN stays stable (0.52, 0.50, 0.52), so the advantage of the GAN grows from $+0.16$ to
+$+0.21$ and $+0.34$ (Fig.~\ref{fig:res}). With DenseNet-121 the same trend is much weaker (bicubic
+0.391$\to$0.301; advantage $+0.15$, $+0.17$, $+0.20$, with overlapping intervals): the size of the
+growth depends on the evaluator, and only its direction is common to both classifiers. The choice of the main resolution was made on validation, as a compromise
 between quality and cost: the selected C+VGG reaches a validation macro F1 of 0.567, 0.551 and 0.552 at
 128, 192 and 256~px, for similar training times (65, 64 and 71~min with 128~px patches) but larger
 classifiers and evaluation at the higher sizes. Since the larger sizes bring no gain in absolute
@@ -1153,14 +1160,15 @@ other sizes as extensions, as the review recommends when computation is limited.
 \end{figure}}{}
 
 \section{Inference cost}
-The generators take about 2.8~ms per 128~px image on a T4, against 0.75~ms for bicubic interpolation.
+The generators take about 2.8~ms per 128~px image on a T4 (4.8~ms at 192~px, 11.1~ms at 256~px),
+against 0.75~ms for bicubic interpolation.
 Channel attention adds 0.6\% of parameters (1.559 vs 1.549 million).
 
 \chapconclusion
 With leakage removed and the protocol frozen, the experiments confirm a clear separation between pixel
 fidelity and usefulness. The two methods with the best PSNR leave the classifiers at about half of
-their real-image performance, while the adversarial generators, with a lower PSNR, recover about 80\%
-of it, with both classifiers and at every resolution. The gain is fragile: it disappears when the input
+their real-image performance, while the adversarial generators, with a lower PSNR, recover most of
+it, with both classifiers and at every resolution. The gain is fragile: it disappears when the input
 is degraded more than during training. The next chapter interprets these results and their limits.
 
 % ====================================================================== CH 4
@@ -1259,7 +1267,7 @@ Reducing images to 32~px almost halves the macro F1 of a classifier trained on r
 bicubic interpolation nor an $L_1$-trained generator restores it, despite having the best PSNR. SRGAN
 generators recover most of the loss --- up to 0.535 against 0.359, about 80\% of the real-image score ---
 with a lower PSNR, a better LPIPS and higher agreement with predictions on real images. The result holds
-for two classifiers and at three resolutions, where the advantage grows with image size. The
+for two classifiers and at three resolutions, where the advantage tends to grow with image size. The
 adversarial loss is the decisive component; the perceptual and structure losses improve image quality
 but their effect on utility is within the noise. The gain disappears, and even reverses, when the input
 is more degraded than in training.
