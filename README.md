@@ -3,7 +3,7 @@
 ×4 super-resolution (32 → 128 px) of DermaMNIST skin-lesion images with SRGAN variants, evaluated by
 what matters downstream: a frozen ResNet-18 classifier trained on real images.
 Course project *Visual Generative AI* (brief No. 07), EMSI Marrakech, 2026–2027 —
-Salma Elfataoui & Wiam Talbi Alami Idrissi, supervised by Prof. Oumaima Ouedhiri.
+Salma Elfataoui & Wiam Talbi Alami Idrissi, supervised by Prof. Oumayma Ouedrhiri.
 
 | | |
 |---|---|

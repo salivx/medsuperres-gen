@@ -10,18 +10,19 @@
 % ---------------------------------------------------------------- 1
 \section{Objective}
 
-Train a generative model that turns a 32$\times$32 dermoscopic image into a 128$\times$128 image,
-and measure whether the reconstructed images are actually useful: whether a fixed skin-lesion
-classifier still recognises the lesion as well as on the real 128~px image.
+Train a generative model that turns a dermoscopic image into a four times larger one (32$\to$128~px,
+and 48$\to$192 and 64$\to$256~px as extensions), and measure whether the reconstructed images are
+actually useful: whether fixed skin-lesion classifiers still recognise the lesion as well as on the
+real image.
 
 In practice the project must deliver:
 \begin{itemize}
-\item four generators trained under the same budget (A0, A, B, C), with an ablation of each added
-component;
-\item a comparison against plain bicubic upsampling and against the real images, on two kinds of
-low-resolution input;
-\item an evaluation that covers image quality, stability of the lesion's features and utility for
-classification, with confidence intervals;
+\item generators trained under the same budget on lesion-level splits (A0, A, A+VGG, C+VGG), with
+one change at a time and loss weights calibrated on validation;
+\item a comparison against plain bicubic upsampling and against the real images, on bicubic inputs
+and on three pre-defined blur + noise severities;
+\item an evaluation that covers image quality, stability of the lesion's features and utility for two
+frozen classifiers, with lesion-level paired confidence intervals, read once on the reserved test split;
 \item the reproducible code, frozen data splits, a data card and a report written as a scientific
 article.
 \end{itemize}
@@ -39,18 +40,20 @@ well on image metrics while changing the very features that separate a melanoma 
 nevus. In a medical setting this is the main risk: an invented detail must never be read as
 evidence.
 
-The question is made harder by the data. DermaMNIST is strongly imbalanced (nevi are two thirds of
-the images, dermatofibroma about 1\%), so accuracy is misleading and the rare classes must be
-followed one by one. Several images of the same lesion can also appear in different official splits,
-which may make test scores optimistic; this has to be stated as a limitation.
+The question is made harder by the data. HAM10000 is strongly imbalanced (nevi are two thirds of the
+images, dermatofibroma about 1\%), so accuracy is misleading and the rare classes must be followed one
+by one. It also contains several photographs of the same lesion: the official DermaMNIST split, made
+per image, puts 886 test images next to their own lesion in training, which inflates test scores. The
+review of our first version asked us to remove this leakage, so every partition is now built per lesion.
 
 % ---------------------------------------------------------------- 3
 \section{Approach}
 
-\paragraph{Data.} DermaMNIST 128~px (MedMNIST+), official train / validation / test splits, frozen
-before any training with one SHA-1 hash per image. The 32~px inputs are computed from the 128~px
-images with two degradations: bicubic $\times$4, and blur + bicubic $\times$4 + controlled noise.
-The test split is used once, at the end.
+\paragraph{Data.} Original HAM10000 images, split by \code{lesion\_id} into train / validation / test
+(70/10/20\%, stratified by diagnosis), with a check of zero shared lesions before any training. The
+central square of each image is reduced to 128, 192 and 256~px without stretching; the inputs are four
+times smaller, made by bicubic downsampling and by blur + noise at three severities fixed in advance.
+The test split is read once, after the protocol is frozen.
 
 \paragraph{Models.} An SRGAN generator with residual blocks, trained from scratch (no pretrained
 weights in the generator), against an SRGAN discriminator. Each variant adds one change, so that its
@@ -62,35 +65,37 @@ effect can be isolated:
 \toprule
 Variant & Change & What it tests \\
 \midrule
-A0 & SRResNet trained with the L1 loss only & the effect of the adversarial loss \\
-A & L1 + adversarial loss (reference SRGAN) & the baseline GAN \\
-B & A + channel attention in the residual blocks & the effect of attention \\
-C & B + structure-preservation loss (Sobel edges + SSIM) & the effect of protecting edges; ablated \\
+A0 & SRResNet trained with the L1 loss only & pixel-loss baseline \\
+A & L1 + adversarial loss (reference SRGAN) & the effect of the adversarial loss \\
+A + VGG & A + frozen VGG perceptual loss & the effect of the perceptual loss \\
+C + VGG & A + VGG + channel attention + structure loss (Sobel + SSIM) & the effect of protecting edges \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-A frozen VGG perceptual loss is allowed by the course rules if it is declared and ablated, so each
-GAN variant is also trained with and without it. All variants get the same budget: 40 epochs, the
-same batch size, optimiser and seed.
+A frozen VGG perceptual loss is allowed by the course rules if it is declared and ablated (A vs
+A+VGG). The VGG, Sobel and SSIM weights are calibrated one at a time ($\times$0.5, $\times$1, $\times$2)
+and chosen on validation by LPIPS, SSIM and classifier F1. All variants get the same budget: 40
+epochs, the same batch size, optimiser and seed; a second seed is trained for A0 and the selected
+model. GPU settings (batch, patches, precision) are probed on the real GPU before training.
 
-\paragraph{Evaluation.} A ResNet-18 classifier is trained once on the real 128~px training images
-(3 seeds), then frozen and applied unchanged to the test images produced by bicubic, A0, A, B, C and
-to the real images. It is never used inside a training loss, so the generators cannot be optimised
+\paragraph{Evaluation.} A ResNet-18 and a DenseNet-121 classifier are trained once on the real training
+images of each size (3 seeds each), then frozen and applied unchanged to the test images produced by
+bicubic, every generator and to the real images. It is never used inside a training loss, so the generators cannot be optimised
 for the evaluator. We measure:
 \begin{itemize}
 \item image quality: PSNR, SSIM, LPIPS and contour (Sobel) error;
 \item stability of the lesion: agreement between the classifier's predictions on super-resolved
 and real images, and Dice between Otsu lesion masks;
-\item utility: macro F1 and per-class recall (mean $\pm$ sd over 3 seeds, 95\% bootstrap
-confidence interval);
+\item utility: macro F1 and per-class recall (mean over 3 seeds, with a 95\% interval from a
+lesion-level bootstrap of the same statistic, and paired differences with bicubic);
 \item cost: number of parameters and inference time per image.
 \end{itemize}
 Visual checks complete the numbers: zooms on lesion borders, error and contour maps, and failure
 cases where super-resolution changes the prediction.
 
-\paragraph{Tools.} Python and PyTorch, MedMNIST, scikit-image, LPIPS; training on Kaggle GPUs
-(T4); code and results versioned on GitHub.
+\paragraph{Tools.} Python and PyTorch, scikit-learn, scikit-image, LPIPS; training on Kaggle GPUs
+(2$\times$T4); code and results versioned on GitHub.
 
 % ---------------------------------------------------------------- 4
 \section{Work plan}
@@ -111,7 +116,12 @@ properly, reduce its size or budget rather than extend the schedule & all varian
 S5 & Run the evaluation on the test set; bootstrap intervals; figures (zooms, error maps, failure
 cases); architecture diagram & results tables and figures \\
 S6 & Write the article; prepare the presentation; release code, configurations, weights and
-generated images & report, slides, final repository \\
+generated images & first report, slides, repository \\
+\midrule
+S7 & After the review --- step 1: lesion-level split, intersection check, GPU and resolution calibration;
+step 2: retrain the classifiers, A0, A, A+VGG and C+VGG; step 3: calibrate the structure and perceptual
+weights on validation, test the degradation severities; step 4: freeze the protocol, evaluate the
+corrected test split, analyse the failed lesions, update the report & corrected results, report v2 \\
 \bottomrule
 \end{tabularx}
 \end{table}

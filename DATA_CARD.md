@@ -1,5 +1,12 @@
 # Fiche de données — MedSuperRes Gen
 
+> **Current protocol (v2, after the review):** the data are the original HAM10000 images, split **by lesion**
+> (7,028 / 1,012 / 1,975 images; 5,227 / 748 / 1,495 lesions; 0 shared lesions, checked before training),
+> cropped to the central square and reduced to 128, 192 and 256 px; inputs are ×4 smaller (bicubic, and
+> mild / moderate / severe blur + noise fixed in advance). Full description: `report/data_card.pdf`.
+> The sections below describe the first version (official DermaMNIST split, which leaked 886 test images).
+
+
 Jeu de données utilisé pour la super-résolution ×4 (32 → 128 px) de lésions cutanées par SRGAN
 (projet *IA générative visuelle*, Fiche 07).
 
@@ -126,5 +133,5 @@ exactement les mêmes images.
 ## 8. Responsables
 
 Groupe : Salma Elfataoui et Wiam Talbi Alami Idrissi (EMSI Marrakech, Ingénierie IA & Data Science).
-Encadrante : Pr. Oumaima Ouedhiri — module IA générative visuelle (Visual Generative AI), 2026-2027.
+Encadrante : Pr. Oumayma Ouedrhiri — module IA générative visuelle (Visual Generative AI), 2026-2027.
 Assistance IA : rédaction assistée par Claude (Anthropic), déclarée dans le README.

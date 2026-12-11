@@ -17,13 +17,13 @@ be used for, and the known problems that affect the interpretation of our result
 \centering\small
 \begin{tabularx}{\textwidth}{@{}p{3.3cm}L@{}}
 \toprule
-Source dataset & DermaMNIST, 128$\times$128 version (MedMNIST+, v3.0) \\
-Origin & HAM10000 \cite{tschandl2018}, distributed through MedMNIST \cite{yang2023} \\
+Source dataset & HAM10000 \cite{tschandl2018}, original 600$\times$450 images with lesion identifiers \\
+Origin & Kaggle mirror \code{kmader/skin-cancer-mnist-ham10000}; also the source of DermaMNIST \cite{yang2023} \\
 Licence & CC BY-NC 4.0 --- non-commercial use only \\
-Task & $\times$4 super-resolution (32 $\to$ 128 px); downstream 7-class classification \\
-Size & 10{,}015 RGB dermoscopic images, 128$\times$128 px \\
-Splits & Official MedMNIST splits: 7{,}007 train / 1{,}003 validation / 2{,}005 test \\
-Redistribution & No source image is stored in the repository; \code{src/prepare\_data.py} downloads them \\
+Task & $\times$4 super-resolution (32$\to$128, 48$\to$192, 64$\to$256 px); downstream 7-class classification \\
+Size & 10{,}015 RGB dermoscopic images of 7{,}470 lesions \\
+Splits & Lesion-level: 7{,}028 train / 1{,}012 validation / 1{,}975 test images (5{,}227 / 748 / 1{,}495 lesions), no shared lesion \\
+Redistribution & No source image is stored in the repository; \code{src/prepare\_ham.py} rebuilds everything \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -34,47 +34,42 @@ Code, split files and results: \url{https://github.com/salivx/medsuperres-gen}.
 \section{Composition}\label{sec:comp}
 
 Each image shows one pigmented skin lesion seen through a dermatoscope and carries a single
-diagnostic label. Table~\ref{tab:classes} gives the number of images per class and split
-(file \code{splits/class\_counts.csv}).
+diagnostic label. Table~\ref{tab:classes} gives the number of images per class in the whole dataset and in the
+reserved test split (file \code{splits/v2/class\_counts.csv}).
 
 \begin{table}[H]
 \centering\small
-\caption{Images per class and split.}
+\caption{Images per class: whole dataset, train + validation, and test (lesion-level split).}
 \label{tab:classes}
 \begin{tabular}{@{}rlrrrr@{}}
 \toprule
-ID & Class & Train & Val & Test & \% of train \\
+ID & Class & All & Train + val & Test & \% of all \\
 \midrule
-0 & Actinic keratoses and intraepithelial carcinoma & 228 & 33 & 66 & 3.3 \\
-1 & Basal cell carcinoma & 359 & 52 & 103 & 5.1 \\
-2 & Benign keratosis-like lesions & 769 & 110 & 220 & 11.0 \\
-3 & Dermatofibroma & 80 & 12 & 23 & 1.1 \\
-4 & Melanoma & 779 & 111 & 223 & 11.1 \\
-5 & Melanocytic nevi & 4{,}693 & 671 & 1{,}341 & 67.0 \\
-6 & Vascular lesions & 99 & 14 & 29 & 1.4 \\
+0 & Actinic keratoses and intraepithelial carcinoma & 327 & 262 & 65 & 3.3 \\
+1 & Basal cell carcinoma & 514 & 415 & 99 & 5.1 \\
+2 & Benign keratosis-like lesions & 1{,}099 & 879 & 220 & 11.0 \\
+3 & Dermatofibroma & 115 & 104 & 11 & 1.1 \\
+4 & Melanoma & 1{,}113 & 922 & 191 & 11.1 \\
+5 & Melanocytic nevi & 6{,}705 & 5{,}338 & 1{,}367 & 67.0 \\
+6 & Vascular lesions & 142 & 120 & 22 & 1.4 \\
 \midrule
- & Total & 7{,}007 & 1{,}003 & 2{,}005 & \\
+ & Total & 10{,}015 & 8{,}040 & 1{,}975 & \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\begin{figure}[H]
-\centering
-\includegraphics[width=0.72\textwidth]{../figures/data_card/fig1_class_distribution.png}
-\caption{Training images per class. Nevi make up two thirds of the training set.}
-\label{fig:dist}
-\end{figure}
 
-The classes are strongly imbalanced: melanocytic nevi account for 67\% of the training set and
-dermatofibroma for 1.1\% (80 images). We therefore report macro F1 and per-class recall rather
-than accuracy. With only 23 dermatofibroma and 29 vascular lesions in the test set, the scores of
-these two classes vary a lot from one model to another; they are always given with 95\% bootstrap
-confidence intervals.
+
+The classes are strongly imbalanced: melanocytic nevi account for 67\% of the images and
+dermatofibroma for 1.1\%. We therefore report macro F1 and per-class recall rather than accuracy.
+Because whole lesions are kept together, the rare classes cannot be split exactly in proportion: the
+test split holds only 11 dermatofibroma and 22 vascular images, whose recalls are very uncertain.
 
 \begin{figure}[H]
 \centering
 \includegraphics[width=0.52\textwidth]{../figures/data_card/fig2_examples_per_class.png}
-\caption{Six random training images per class (seed 0). No test image is shown in this card.}
+\caption{Six random training images per class (seed 0; DermaMNIST 128~px versions of HAM10000 images,
+shown for illustration). No test image is shown in this card.}
 \label{fig:examples}
 \end{figure}
 
@@ -87,52 +82,54 @@ model that alters texture is most likely to change a classifier's decision.
 % ---------------------------------------------------------------- 2
 \section{Splits}
 
-We use the official MedMNIST+ splits without reshuffling them. They are frozen in
-\code{splits/train.csv}, \code{val.csv} and \code{test.csv}, which list, for every image, its index,
-its label and the SHA-1 hash of the 128~px image; any change in the data changes the hashes and is
-therefore detectable. The same files were regenerated on Kaggle and matched the committed ones
-image for image.
+HAM10000 often contains several photographs of the same lesion. The official DermaMNIST split, used in
+the first version of the project, is made per image, so 886 test images shared a lesion with the
+training set~\cite{abhishek2025}. Following the review, the partitions are rebuilt from the HAM10000
+\code{lesion\_id}: lesions, not images, are assigned to train, validation and test (70/10/20\%) with a
+stratified group $k$-fold (stratified by diagnosis, seed 2026). Before any training,
+\code{prepare\_ham.py} checks that the three sets of lesions and of images have an empty intersection,
+and stops otherwise; the check written on Kaggle reports 0 shared lesions and 0 shared images
+(\code{splits/v2/leakage\_check.json}). The split lists (image, lesion, label) are in
+\code{splits/v2/\{train,val,test\}.csv}, and their SHA-1 hashes are recorded when the protocol is frozen.
 
-The training split is used to train the generators and the evaluation classifier. The validation
-split is used to select checkpoints and hyperparameters. The test split is used once, after all
-training is finished, and never to train, tune or select anything. All figures in this card are
-drawn from the training split.
+The training split is used to train the generators and the evaluation classifiers. The validation
+split is used to select checkpoints, loss weights and resolution settings. The test split is read once,
+after the protocol has been frozen, and never to train, tune or select anything. All figures in this
+card are drawn from the training split.
 
 % ---------------------------------------------------------------- 3
 \section{Preprocessing and low/high-resolution pairs}
 
-The high-resolution (HR) target is the DermaMNIST 128$\times$128 image as distributed (RGB,
-uint8). No image is upsampled to a size above the one available in the data. The 32$\times$32
-low-resolution (LR) inputs are computed from the HR image with two degradations, whose exact
-parameters are stored in \code{splits/degradation.json} (Table~\ref{tab:degr}, Fig.~\ref{fig:degr}).
+From each 600$\times$450 original, the central 450$\times$450 square is kept, so that the lesion is not
+stretched, and reduced with a Lanczos filter to the three high-resolution (HR) targets, 128, 192 and
+256~px. These are true reductions of the native image: no image is ever enlarged by interpolation and
+presented as a target. The low-resolution (LR) inputs, four times smaller, are computed from the HR
+target with four settings whose parameters were fixed before any experiment and are stored in
+\code{splits/v2/degradation.json} (Table~\ref{tab:degr}).
 
 \begin{table}[H]
 \centering\small
-\caption{Degradations used to build the low-resolution inputs.}
+\caption{Settings used to build the low-resolution inputs (blur given for 128~px and scaled with the
+target size; noise added on the LR image with a fixed per-image seed).}
 \label{tab:degr}
 \begin{tabularx}{\textwidth}{@{}p{3.6cm}LL@{}}
 \toprule
-Degradation & Operations & Parameters \\
+Setting & Operations & Parameters \\
 \midrule
 Bicubic (main) & Bicubic downsampling $\times$4 & PIL \code{Image.BICUBIC} \\
-Blur + noise (robustness) & Gaussian blur on the HR image, bicubic $\times$4, additive Gaussian noise
-  & blur $\sigma = 1.0$ px; noise $\sigma = 5/255$; seed 2026 \\
+Mild & Gaussian blur on HR, bicubic $\times$4, Gaussian noise & blur $\sigma=0.5$ px; noise $\sigma=2/255$ \\
+Moderate & same & blur $\sigma=1.0$ px; noise $\sigma=5/255$ \\
+Severe & same & blur $\sigma=1.5$ px; noise $\sigma=10/255$ \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-\begin{figure}[H]
-\centering
-\includegraphics[width=0.62\textwidth]{../figures/data_card/fig3_degradations.png}
-\caption{Four training lesions: HR target, the two 32~px inputs (shown with nearest-neighbour
-enlargement so that pixels stay visible) and plain bicubic upsampling, the non-learned baseline
-that every model has to beat.}
-\label{fig:degr}
-\end{figure}
+These degradations are simulated: they are a controlled stress test, not a model of a real camera.
 
-{\sloppy The script stores the processed arrays in \code{data/processed/\{split\}.npz} (fields
-\code{hr}, \code{lr\_bicubic}, \code{lr\_degraded}, \code{labels}); they are rebuilt on demand and
-are not stored in the repository.\par}
+{\sloppy The script stores the arrays in \code{data/v2/res\{128,192,256\}/\{split\}.npz} (fields
+\code{hr}, \code{lr\_bicubic}, \code{lr\_mild}, \code{lr\_moderate}, \code{lr\_severe},
+\code{labels}, \code{lesion}, \code{image\_id}); they are rebuilt on demand and are not stored in the
+repository.\par}
 
 % ---------------------------------------------------------------- 4
 \section{Intended and out-of-scope use}
@@ -148,22 +145,18 @@ the patient. Commercial use is excluded by the licence.
 % ---------------------------------------------------------------- 5
 \section{Known limitations and biases}
 
-\paragraph{Lesion leakage between splits.} HAM10000 contains 10{,}015 images of 7{,}470 lesions,
-and about a quarter of the lesions appear in more than one image. The official DermaMNIST splits
-are not made per lesion. Abhishek et al.~\cite{abhishek2025} report 886 images (641 lesions)
-shared between train and test, 440 between train and validation and 128 between validation and
-test, as well as undetected near-duplicates. We keep the official splits, as the project brief
-requires, so absolute test scores may be optimistic. Comparisons between methods remain fair
-because they all use the same test set. Corrected versions (DermaMNIST-C and DermaMNIST-E) exist
-but are only released at 28 and 224 px.
+\paragraph{Lesion leakage (corrected).} The official DermaMNIST split shared 886 test images with
+training lesions; the lesion-level split used here removes this leakage, which lowered every
+absolute score of the first version (macro F1 on real images 0.80$\to$0.66).
 
 \paragraph{Labels.} The same authors found mislabelled images in HAM10000 and DermaMNIST. We did
 not correct them.
 
 \paragraph{Imbalance.} See Section~\ref{sec:comp}: classes 3 and 6 have very few examples.
 
-\paragraph{Resolution of the target.} The 128~px images are themselves downsampled from the
-HAM10000 originals, so the ``ground truth'' of this project is already a reduced image.
+\paragraph{Resolution of the target.} The targets are reductions of a 450~px crop of the originals,
+so the ``ground truth'' of this project is already a reduced image, and the lesion border near the
+crop edge may be cut for large lesions.
 
 \paragraph{Simulated degradation.} The LR inputs are computed, not acquired with a low-resolution
 device. Results do not automatically transfer to real low-quality images.
@@ -176,17 +169,17 @@ are under-represented.
 
 \begin{verbatim}
 pip install -r requirements.txt
-python src/prepare_data.py --out data     # download, LR inputs, splits, counts
-python src/make_data_card_figures.py      # figures of this card
+python src/prepare_ham.py --out data/v2 --sizes 128 192 256
+# lesion-level split + leakage check, crops, LR inputs, counts
 \end{verbatim}
-The SHA-1 hashes in \code{splits/*.csv} make it possible to check that a reproduction recovers
-exactly the same images.
+The split is deterministic (seed 2026): the frozen split files and their recorded SHA-1 hashes make it
+possible to check that a reproduction uses exactly the same images.
 
 % ---------------------------------------------------------------- 7
 \section{Authors and AI assistance}
 
 Prepared by Salma Elfataoui and Wiam Talbi Alami Idrissi (EMSI Marrakech, AI \& Data Science
-Engineering) for the Visual Generative AI course supervised by Prof.~Oumaima Ouedhiri. The writing
+Engineering) for the Visual Generative AI course supervised by Prof.~Oumayma Ouedrhiri. The writing
 of this card was assisted by Claude (Anthropic); this assistance is also declared in the
 repository README, as the project rules require.
 

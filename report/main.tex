@@ -665,7 +665,8 @@ selected configuration is trained only after the calibration has been evaluated)
 an optional job only if it can finish within Kaggle's 12-hour limit, and the final step --- freezing the
 protocol, reading the test split, drawing the figures --- always runs. Every training job writes a
 checkpoint at each epoch and can resume; finished jobs are skipped if the run is relaunched. Mixed
-precision~\cite{micikevicius2018} reduces memory use and speeds up training on the T4. The complete run
+precision~\cite{micikevicius2018} reduces memory use and speeds up training on the T4, and the training
+script supports gradient accumulation when the batch must be reduced. The complete run
 took 9~h~16~min of session time and 16.4 GPU-hours of training jobs; every job finished and none was
 skipped.
 
@@ -692,11 +693,20 @@ Input$\to$output (px) & Training crop & Peak memory (GB) & s / update & Estimate
 48$\to$192 & HR patch 128 & 2.58 & 0.66 & 96 \\
 64$\to$256 & whole image (256) & 9.73 & 2.03 & 296 \\
 64$\to$256 & HR patch 128 & 2.58 & 0.48 & 71 \\
+\midrule
+\multicolumn{5}{@{}l}{\emph{Smaller batches with gradient accumulation (effective batch 32), first session}} \\
+48$\to$192 & whole image, $16\times2$ & 2.89 & 1.18 & 172 \\
+64$\to$256 & whole image, $16\times2$ & 4.98 & 1.99 & 291 \\
+64$\to$256 & whole image, $8\times4$ & 3.17 & 2.47 & 360 \\
 \bottomrule
 \end{tabular}}
 \end{table}
 
-Every setting fits in memory, but whole 256~px images would take three times the 128~px budget. Following
+The lower rows come from a first launch of the same code in an interactive Kaggle session; that
+session ended before its outputs were saved, so it is reported here only for its probes, and every
+result of this report comes from the second, background run. Every setting fits in memory: reducing
+the batch with gradient accumulation lowers the memory but not the time, and the network width never
+had to be reduced. Whole 256~px images would, however, take three times the 128~px budget. Following
 the rule fixed before training, 192 and 256~px models are trained on random 128~px HR patches (32 or
 48~px input patches): every resolution then sees training crops of the same size and the same number
 of pixels per update, and only the content scale changes. Evaluation always uses whole images.
@@ -1044,12 +1054,45 @@ Selected C+VGG retrained on moderate & --- & --- & 0.465 & --- \\
 \end{tabular}}
 \end{table}
 
+Table~\ref{tab:robust2} gives the image metrics and the agreement with predictions on real images at
+each severity.
+
+\begin{table}[H]
+\centering\small
+\caption{Image quality and agreement with real-image predictions (ResNet-18) by degradation severity}
+\label{tab:robust2}
+\setstretch{1.1}
+\begin{tabular}{@{}llcccc@{}}
+\toprule
+Method & Severity & PSNR$\uparrow$ & SSIM$\uparrow$ & LPIPS$\downarrow$ & Agreement$\uparrow$ \\
+\midrule
+Bicubic & none & 34.99 & 0.855 & 0.329 & 70\% \\
+ & mild & 34.22 & 0.841 & 0.336 & 71\% \\
+ & moderate & 31.74 & 0.776 & 0.415 & 69\% \\
+ & severe & 27.99 & 0.628 & 0.550 & 48\% \\
+\midrule
+A0 & none & 35.06 & 0.862 & 0.290 & 70\% \\
+ & mild & 34.42 & 0.850 & 0.289 & 70\% \\
+ & moderate & 32.23 & 0.794 & 0.334 & 65\% \\
+ & severe & 28.51 & 0.660 & 0.466 & 47\% \\
+\midrule
+Selected C+VGG & none & 33.42 & 0.819 & 0.095 & 78\% \\
+ & mild & 32.38 & 0.782 & 0.110 & 78\% \\
+ & moderate & 29.29 & 0.646 & 0.218 & 70\% \\
+ & severe & 24.43 & 0.407 & 0.452 & 28\% \\
+\midrule
+Selected C+VGG, retrained & moderate & 32.21 & 0.790 & 0.132 & 77\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
 Mild degradation changes little. Under moderate degradation the gain of the adversarial models
 shrinks and is no longer established for the selected C+VGG with ResNet-18 (it remains with
 DenseNet-121: $+0.057$ [0.019, 0.100]). Under severe degradation, the models with the structure loss
 \emph{collapse} below bicubic ($-0.11$, interval excluding zero): they turn noise into confident edges
-and textures, the classifier's predictions shift to melanoma and basal cell carcinoma, and agreement
-with real-image predictions falls to 28\%. The plain SRGAN (A) degrades more gracefully. Retraining on
+and textures, and the classifier's predictions shift to melanoma and basal cell carcinoma: with the
+selected C+VGG, melanoma recall rises to 0.82 while nevus recall falls to 0.16 and actinic keratosis to
+0.00, and agreement with real-image predictions falls to 28\%. The plain SRGAN (A) degrades more gracefully. Retraining on
 the moderate degradation helps the GAN (0.465 instead of 0.429 on moderate inputs, LPIPS 0.132 instead
 of 0.218) but not A0, whose output after retraining is smoother and less useful (0.320) despite a
 higher PSNR (33.40~dB). The gain from super-resolution is therefore limited to inputs whose degradation
@@ -1093,7 +1136,12 @@ At larger sizes the bicubic images become even less useful to a classifier train
 the same size (0.359$\to$0.182), because that classifier relies on finer texture that a $\times$4
 interpolation cannot provide; A0 follows the same trend. The selected C+VGG keeps a stable macro F1
 (0.52, 0.50, 0.52), so its advantage over bicubic grows from $+0.16$ to $+0.21$ and $+0.34$
-(Fig.~\ref{fig:res}).
+(Fig.~\ref{fig:res}). The choice of the main resolution was made on validation, as a compromise
+between quality and cost: the selected C+VGG reaches a validation macro F1 of 0.567, 0.551 and 0.552 at
+128, 192 and 256~px, for similar training times (65, 64 and 71~min with 128~px patches) but larger
+classifiers and evaluation at the higher sizes. Since the larger sizes bring no gain in absolute
+utility, 32$\to$128~px was kept as the setting of the central comparison and of the ablations, and the
+other sizes as extensions, as the review recommends when computation is limited.
 \IfFileExists{figures/v2/v2_comparison_res256.png}{Fig.~\ref{fig:qual256} shows reconstructions at
 64$\to$256~px.
 
@@ -1347,6 +1395,11 @@ Loss weights one factor at a time & VGG, Sobel and SSIM weights at $\times$0.5 a
 Pre-defined degradation severities & Mild, moderate and severe fixed before any experiment; models compared with bicubic at each level \\
 Second classifier and second generator seed & DenseNet-121 (3 seeds) at every size; second seed for A0 and the selected model \\
 Test read only after freezing the protocol & \texttt{protocol\_frozen.json} written before the single test evaluation \\
+Curves before/after the discriminator is switched on & Validation PSNR and discriminator loss with the switch marked (Fig.~\ref{fig:curves}) \\
+No interpolated enlargement as native resolution & Targets are Lanczos reductions of the 450~px native crop; never enlarged \\
+Resolution chosen on validation (quality vs cost) & Validation F1 and cost compared; 128~px kept for the central comparison \\
+Analysis of failed lesions & Changed predictions counted (243 / 93) and failure cases shown (Fig.~\ref{fig:fail}) \\
+Document real trials, including unsuccessful ones & Lost first session, tie-break and noisy half-budget screening reported \\
 \bottomrule
 \end{tabularx}
 \end{table}
