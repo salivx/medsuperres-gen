@@ -971,21 +971,26 @@ turned 243 correct predictions into wrong ones and 93 wrong predictions into cor
 vote of the three ResNet-18 seeds, compared with the prediction on the real image).}
 
 \section{Ablation studies}
-Each step below changes one factor (Table~\ref{tab:variants}).
+Each step below changes one factor (Table~\ref{tab:variants}). Paired lesion-level intervals were
+computed against bicubic and A0 (Table~\ref{tab:deltas}); for the steps between two GAN variants, we
+do not compare their separate intervals, which would not be a valid test. We use instead the
+variability measured between two training seeds of the same GAN (about 0.02 macro F1, next section)
+as the smallest difference that can be interpreted.
 \begin{itemize}
 \item \textbf{Adversarial loss (A0$\to$A).} Macro F1 rises by $+0.117$ [0.083, 0.151] with ResNet-18 and
 $+0.082$ [0.029, 0.126] with DenseNet-121, while PSNR falls by 2.4~dB and LPIPS from 0.290 to 0.119:
 the largest and only clearly established effect.
 \item \textbf{Perceptual loss (A$\to$A+VGG).} LPIPS improves slightly (0.119$\to$0.115). The effect on
-utility is inconsistent: $-0.010$ with ResNet-18, $+0.030$ with DenseNet-121, both within the
-intervals. It is not established.
+utility is inconsistent: $-0.010$ with ResNet-18, $+0.030$ with DenseNet-121. Its sign depends on the
+classifier, so no effect can be claimed.
 \item \textbf{Structure loss and attention (A+VGG$\to$C+VGG).} Every image metric improves at once ---
 PSNR $+0.66$~dB, SSIM $+0.017$, contour error 0.0634$\to$0.0598, LPIPS 0.115$\to$0.089 --- and macro F1
-rises with both classifiers ($+0.040$ and $+0.021$). The intervals overlap, so the utility gain is likely
-but not established at the 95\% level; the gain in fidelity is consistent.
+rises with both classifiers ($+0.040$ and $+0.021$). The direction is the same for both evaluators, but
+the size is comparable to the seed-to-seed variability of the GAN (0.02), so the utility gain is not
+established; the gain in fidelity is consistent across every metric.
 \item \textbf{Perceptual weight (C+VGG$\to$selected C+VGG, $\lambda_v\div2$).} Slightly better PSNR and
-SSIM, slightly worse LPIPS and macro F1, all within noise: the calibration did not change the
-conclusions.
+SSIM, slightly worse LPIPS and macro F1 ($-0.016$ and $-0.016$), within the seed-to-seed variability:
+the calibration did not change the conclusions.
 \end{itemize}
 
 \section{Second classifier and second generator seed}
@@ -1142,8 +1147,8 @@ At every size, A0 brings a small but established gain and the selected C+VGG a l
 classifiers. With ResNet-18, bicubic images become much less useful at larger sizes (0.359$\to$0.182)
 while the GAN stays stable (0.52, 0.50, 0.52), so the advantage of the GAN grows from $+0.16$ to
 $+0.21$ and $+0.34$ (Fig.~\ref{fig:res}). With DenseNet-121 the same trend is much weaker (bicubic
-0.391$\to$0.301; advantage $+0.15$, $+0.17$, $+0.20$, with overlapping intervals): the size of the
-growth depends on the evaluator, and only its direction is common to both classifiers. The choice of the main resolution was made on validation, as a compromise
+0.391$\to$0.301; advantage $+0.15$, $+0.17$, $+0.20$, the differences between sizes being of the order of the
+interval widths): the size of the growth depends on the evaluator, and only its direction is common to both classifiers. The choice of the main resolution was made on validation, as a compromise
 between quality and cost: the selected C+VGG reaches a validation macro F1 of 0.567, 0.551 and 0.552 at
 128, 192 and 256~px, for similar training times (65, 64 and 71~min with 128~px patches) but larger
 classifiers and evaluation at the higher sizes. Since the larger sizes bring no gain in absolute
@@ -1209,8 +1214,8 @@ clearly established gain in utility, with both classifiers.
 \item The \textbf{perceptual loss} slightly improves LPIPS; its effect on utility is inconsistent
 between the two classifiers and not established.
 \item The \textbf{structure-preservation loss with attention} improves every fidelity metric of the GAN
-and, consistently across classifiers, its utility, but the utility gain stays within the intervals and
-within the variability between generator seeds. It also makes the model more fragile on severely
+and, consistently across classifiers, its utility, but the utility gain is of the size of the
+variability between generator seeds. It also makes the model more fragile on severely
 degraded inputs.
 \item The \textbf{calibration} of the loss weights did not find a configuration that clearly improves on
 the reference weights.
