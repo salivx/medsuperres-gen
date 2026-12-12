@@ -8,7 +8,7 @@ Salma Elfataoui & Wiam Talbi Alami Idrissi, supervised by Prof. Oumayma Ouedrhir
 | | |
 |---|---|
 | Report (IEEE format, LaTeX) | [`report/main.pdf`](report/main.pdf) · [open in Overleaf](https://www.overleaf.com/docs?snip_uri=https%3A%2F%2Fraw.githubusercontent.com%2Fsalivx%2Fmedsuperres-gen%2Fmain%2Freport%2Foverleaf%2Fmedsuperres_report.zip) |
-| Notebook (end-to-end, Kaggle GPU) | [`notebooks/MedSuperRes_pipeline.ipynb   (protocol v2; v1 kept as MedSuperRes_pipeline_v1.ipynb)
+| Notebook (end-to-end, Kaggle GPU, protocol v2) | [`notebooks/MedSuperRes_pipeline.ipynb`](notebooks/MedSuperRes_pipeline.ipynb) |
 | Data card · Project sheet | [`report/data_card.pdf`](report/data_card.pdf) · [`report/project_sheet.pdf`](report/project_sheet.pdf) |
 
 ## Protocol v2 (reviewer remarks, Dec 2026) — in progress
@@ -57,7 +57,7 @@ src/
   evaluate.py                PSNR, SSIM, LPIPS, contour error, Dice, macro F1, bootstrap CIs
   make_figures.py            before/after comparisons, error maps, failures, metric plots
   make_data_card_figures.py, make_architecture_figure.py
-notebooks/MedSuperRes_pipeline.ipynb   (protocol v2; v1 kept as MedSuperRes_pipeline_v1.ipynb)
+notebooks/MedSuperRes_pipeline.ipynb   protocol v2, runnable on Kaggle (GPU T4 x2); v1 kept as MedSuperRes_pipeline_v1.ipynb
 splits/                      frozen split lists (SHA-1 per image), class counts, degradation parameters
 results/                     metrics, per-class recall, training histories and configs of every run
 kaggle/                      exact cells run on Kaggle
