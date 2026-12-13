@@ -1,0 +1,28 @@
+{
+  "scale": 4,
+  "hr_sizes": [
+    128,
+    192,
+    256
+  ],
+  "crop": "central square of the 600x450 original",
+  "hr_resample": "PIL LANCZOS (downsampling only)",
+  "lr_resample": "PIL BICUBIC",
+  "severities": {
+    "mild": {
+      "blur_sigma_at_128": 0.5,
+      "noise_std_0_1": 0.00784313725490196
+    },
+    "moderate": {
+      "blur_sigma_at_128": 1.0,
+      "noise_std_0_1": 0.0196078431372549
+    },
+    "severe": {
+      "blur_sigma_at_128": 1.5,
+      "noise_std_0_1": 0.0392156862745098
+    }
+  },
+  "order": "blur on HR -> bicubic x1/4 -> additive noise on LR",
+  "noise_seed": 2026,
+  "note": "simulated degradations, not a model of a real camera"
+}

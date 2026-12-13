@@ -116,8 +116,8 @@ mat = np.array([[.5538, .7609, .6500, .2727, .6178, .8910, .9091], [.5054, .1178
                 [.7258, .2290, .0894, 0, .2548, .9000, .7424], [.6022, .2222, .4136, .2424, .4799, .9066, .7424],
                 [.5054, .3367, .4924, .2121, .4729, .8718, .6970], [.5269, .3704, .4121, .2727, .5253, .9002, .6970],
                 [.5161, .4579, .4409, .1515, .5829, .8319, .7273]])
-cls = ["Act. keratosis\n(n=65)", "Basal cell\n(n=99)", "Benign kerat.\n(n=220)", "Dermatofib.\n(n=11)", "Melanoma\n(n=191)",
-       "Nevus\n(n=1367)", "Vascular\n(n=22)"]
+cls = ["Act. keratosis\n(n=62)", "Basal cell\n(n=99)", "Benign kerat.\n(n=220)", "Dermatofib.\n(n=11)", "Melanoma\n(n=191)",
+       "Nevus\n(n=1370)", "Vascular\n(n=22)"]
 fig, ax = plt.subplots(figsize=(8.2, 3.4))
 im = ax.imshow(mat, cmap="Blues", vmin=0, vmax=1, aspect="auto")
 for r in range(mat.shape[0]):

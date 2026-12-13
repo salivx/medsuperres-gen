@@ -86,7 +86,7 @@ A0_s1 - A0: dn .0060 [-.0018,.0144] p .068 | r18 .0033 [-.0033,.0099] p .17
 SEL_s1 - bicubic: dn .1496 [.1197,.1807] | r18 .1412 [.0969,.1845] | -.2328 | -1.49 | -.0341
 SEL_s1 - A0: dn .1198 [.0873,.1520] | r18 .1120 [.0714,.1526]
 SEL_s1@moderate - bic@mod: dn .0916 [.0566,.1348] | r18 .0431 [.0025,.0838]
-classes: akiec bcc bkl df mel nv vasc  (test res128, recall mean of 3 seeds)
+classes: akiec bcc bkl df mel nv vasc  (test res128, recall mean of 3 seeds) (test counts: akiec 62, bcc 99, bkl 220, df 11, mel 191, nv 1370, vasc 22 — from splits/v2/class_counts.csv)
 real_HR r18 .5538 .7609 .6500 .2727 .6178 .8910 .9091
 real_HR dn  .5860 .7879 .6682 .4242 .6527 .9058 .9091
 bicubic r18 .5054 .1178 .0758 .0000 .2216 .9246 .6970

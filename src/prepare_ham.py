@@ -7,7 +7,8 @@ v2 rebuilds every partition from the HAM10000 `lesion_id`, so no lesion appears 
 What this script does
   1. Reads HAM10000_metadata.csv (image_id, lesion_id, dx) and the 600x450 JPEGs.
   2. Splits LESIONS (not images) into train / val / test = 70 / 10 / 20 % with StratifiedGroupKFold
-     (stratified by diagnosis as far as grouping allows), seed 2026.
+     (stratified by diagnosis as far as grouping allows), seed 2026. scikit-learn < 1.8 is required
+     to reproduce splits/v2 exactly (the shuffling of StratifiedGroupKFold changed in 1.8).
   3. Checks that the three lesion sets and image sets have an EMPTY intersection, and stops otherwise.
   4. Crops the central 450x450 square (no stretching, the lesion keeps its shape) and downsamples it
      to each HR size (128, 192, 256). These are true downsamplings of the native 450 px image: no

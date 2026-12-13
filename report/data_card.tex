@@ -34,26 +34,26 @@ Code, split files and results: \url{https://github.com/salivx/medsuperres-gen}.
 \section{Composition}\label{sec:comp}
 
 Each image shows one pigmented skin lesion seen through a dermatoscope and carries a single
-diagnostic label. Table~\ref{tab:classes} gives the number of images per class in the whole dataset and in the
-reserved test split (file \code{splits/v2/class\_counts.csv}).
+diagnostic label. Table~\ref{tab:classes} gives the number of images per class in each split (file
+\code{splits/v2/class\_counts.csv}).
 
 \begin{table}[H]
 \centering\small
-\caption{Images per class: whole dataset, train + validation, and test (lesion-level split).}
+\caption{Images per class in each split of the lesion-level partition.}
 \label{tab:classes}
-\begin{tabular}{@{}rlrrrr@{}}
+\begin{tabular}{@{}rlrrrrr@{}}
 \toprule
-ID & Class & All & Train + val & Test & \% of all \\
+ID & Class & Train & Val & Test & All & \% \\
 \midrule
-0 & Actinic keratoses and intraepithelial carcinoma & 327 & 262 & 65 & 3.3 \\
-1 & Basal cell carcinoma & 514 & 415 & 99 & 5.1 \\
-2 & Benign keratosis-like lesions & 1{,}099 & 879 & 220 & 11.0 \\
-3 & Dermatofibroma & 115 & 104 & 11 & 1.1 \\
-4 & Melanoma & 1{,}113 & 922 & 191 & 11.1 \\
-5 & Melanocytic nevi & 6{,}705 & 5{,}338 & 1{,}367 & 67.0 \\
-6 & Vascular lesions & 142 & 120 & 22 & 1.4 \\
+0 & Actinic keratoses and intraepithelial carcinoma & 237 & 28 & 62 & 327 & 3.3 \\
+1 & Basal cell carcinoma & 363 & 52 & 99 & 514 & 5.1 \\
+2 & Benign keratosis-like lesions & 761 & 118 & 220 & 1{,}099 & 11.0 \\
+3 & Dermatofibroma & 92 & 12 & 11 & 115 & 1.1 \\
+4 & Melanoma & 828 & 94 & 191 & 1{,}113 & 11.1 \\
+5 & Melanocytic nevi & 4{,}651 & 684 & 1{,}370 & 6{,}705 & 67.0 \\
+6 & Vascular lesions & 96 & 24 & 22 & 142 & 1.4 \\
 \midrule
- & Total & 10{,}015 & 8{,}040 & 1{,}975 & \\
+ & Total & 7{,}028 & 1{,}012 & 1{,}975 & 10{,}015 & \\
 \bottomrule
 \end{tabular}
 \end{table}

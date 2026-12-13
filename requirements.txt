@@ -4,7 +4,8 @@ medmnist>=3.0
 torch
 torchvision
 scikit-image
-scikit-learn
+scikit-learn>=1.5,<1.8   # the lesion split (StratifiedGroupKFold) changed in 1.8; <1.8 reproduces splits/v2 exactly
+kagglehub
 lpips
 pyyaml
 tqdm

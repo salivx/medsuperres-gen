@@ -1,0 +1,84 @@
+{
+  "split_seed": 2026,
+  "n_images": 10015,
+  "n_lesions": 7470,
+  "lesions_train_and_val": 0,
+  "images_train_and_val": 0,
+  "lesions_train_and_test": 0,
+  "images_train_and_test": 0,
+  "lesions_val_and_test": 0,
+  "images_val_and_test": 0,
+  "images_per_split": {
+    "train": 7028,
+    "val": 1012,
+    "test": 1975
+  },
+  "lesions_per_split": {
+    "train": 5227,
+    "val": 748,
+    "test": 1495
+  },
+  "all_intersections_empty": true,
+  "class_counts": {
+    "train": {
+      "images": [
+        237,
+        363,
+        761,
+        92,
+        828,
+        4651,
+        96
+      ],
+      "lesions": [
+        161,
+        231,
+        516,
+        58,
+        450,
+        3744,
+        67
+      ]
+    },
+    "val": {
+      "images": [
+        28,
+        52,
+        118,
+        12,
+        94,
+        684,
+        24
+      ],
+      "lesions": [
+        19,
+        35,
+        72,
+        7,
+        49,
+        549,
+        17
+      ]
+    },
+    "test": {
+      "images": [
+        62,
+        99,
+        220,
+        11,
+        191,
+        1370,
+        22
+      ],
+      "lesions": [
+        48,
+        61,
+        139,
+        8,
+        115,
+        1110,
+        14
+      ]
+    }
+  }
+}
